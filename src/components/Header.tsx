@@ -28,14 +28,8 @@ export const Header: React.FC<HeaderProps> = ({
     <>
       {/* Top Announcement Bar */}
       <div className="bg-[#0E2B48] text-white border-b border-[#091D33]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <a
-            href={`mailto:${SITE_CONFIG.emails.general}`}
-            className="hover:text-[#CAA446] transition-colors font-medium whitespace-nowrap"
-          >
-            {SITE_CONFIG.emails.general}
-          </a>
-          <p className="text-white/95 font-medium tracking-wide whitespace-nowrap">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-center text-xs">
+          <p className="text-white/95 font-medium tracking-wide whitespace-nowrap text-center">
             {SITE_CONFIG.slogan}
           </p>
         </div>

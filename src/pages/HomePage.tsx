@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { SEOHead, MediaImage } from '../components/BrandMark';
+import { HeroSlideBanner } from '../components/HeroSlideBanner';
 import { HeroSection } from '../components/HeroSection';
 import { StatisticsSection } from '../components/StatisticsSection';
 import { CoreValues } from '../components/CoreValues';
@@ -19,6 +20,9 @@ export const HomePage: React.FC = () => {
         title="The Reform Alliance — Reform Begins With Us"
         description="A Nigerian civic and leadership movement dedicated to empowering communities, promoting accountability, and inspiring positive change. Together, we reform. Together, we rise."
       />
+
+      {/* A. Top Featured Slide Banner */}
+      <HeroSlideBanner />
 
       {/* B. Hero Section */}
       <HeroSection />

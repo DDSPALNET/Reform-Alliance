@@ -7,7 +7,7 @@ import { MediaImage } from './BrandMark';
 export const HeroSection: React.FC = () => {
   return (
     <section className="relative bg-[#0E2B48] text-white overflow-hidden border-b border-[#091D33]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-24">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 lg:py-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
           {/* Left Editorial Column */}
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
