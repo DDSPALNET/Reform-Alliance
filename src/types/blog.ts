@@ -5,6 +5,7 @@ export interface BlogPost {
   publishDate: string; // YYYY-MM-DD
   category: string;
   featuredImageUrl: string;
+  imageAssetId?: string;
   contentBody: string;
   author: string;
   updatedAt: string;
@@ -15,6 +16,7 @@ export interface BlogPostInput {
   publishDate: string;
   category: string;
   featuredImageUrl: string;
+  imageAssetId?: string;
   contentBody: string;
   author?: string;
 }

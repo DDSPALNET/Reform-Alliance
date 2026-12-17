@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "Published blog post stored in Firestore and served by both the React app and the Open Graph handler.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier matching the post ID.",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "description": "Clean URL slug matching the Firestore document ID.",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Headline of the blog post.",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "publishDate": {
+          "type": "string",
+          "description": "Publication date in YYYY-MM-DD format.",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "category": {
+          "type": "string",
+          "description": "Editorial category.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "featuredImageUrl": {
+          "type": "string",
+          "description": "Publicly accessible HTTPS or root-relative JPEG poster URL.",
+          "maxLength": 500
+        },
+        "image": {
+          "type": "string",
+          "description": "Publicly accessible HTTPS JPEG poster URL used by Open Graph crawlers.",
+          "maxLength": 500
+        },
+        "description": {
+          "type": "string",
+          "description": "Short post excerpt used in social previews and SEO descriptions.",
+          "maxLength": 300
+        },
+        "imageAssetId": {
+          "type": "string",
+          "description": "Optional ID referencing a hosted JPEG asset in blogPostImages.",
+          "maxLength": 128,
+          "pattern": "^$|^[a-zA-Z0-9_-]+$"
+        },
+        "contentBody": {
+          "type": "string",
+          "description": "Full editorial body copy.",
+          "minLength": 20,
+          "maxLength": 50000
+        },
+        "author": {
+          "type": "string",
+          "description": "Display author or directorate name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the publishing administrator.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "description": "Publication visibility state.",
+          "enum": ["published"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "slug",
+        "title",
+        "publishDate",
+        "category",
+        "featuredImageUrl",
+        "contentBody",
+        "author",
+        "authorUid",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlogPostImage": {
+      "title": "BlogPostImage",
+      "description": "Publicly servable JPEG poster binary payload stored cleanly outside the main blogPosts collection.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Image asset ID matching the document ID.",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "contentType": {
+          "type": "string",
+          "description": "MIME type served by /images/uploads/:file.",
+          "enum": ["image/jpeg"]
+        },
+        "base64": {
+          "type": "string",
+          "description": "Raw base64-encoded JPEG bytes without data URI prefix.",
+          "minLength": 16,
+          "maxLength": 650000
+        },
+        "byteLength": {
+          "type": "number",
+          "description": "Decoded JPEG byte size."
+        },
+        "authorUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the uploading administrator.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "description": "Visibility state.",
+          "enum": ["published"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "contentType",
+        "base64",
+        "byteLength",
+        "authorUid",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BlogMeta": {
+      "title": "BlogMeta",
+      "description": "Sentinel document recording one-time seed synchronization.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial seeded posts were synced to Firestore."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Admin UID that triggered initialization.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": ["seeded", "updatedByUid", "updatedAt"]
+    },
+    "AdminAccount": {
+      "title": "AdminAccount",
+      "description": "Optional additional administrator role document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/blogPosts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Publicly readable published blog posts keyed by clean URL slug."
+    },
+    "/blogPostImages/{imageId}": {
+      "schema": { "$ref": "#/entities/BlogPostImage" },
+      "description": "Uploaded JPEG poster assets served publicly at /images/uploads/<imageId>.jpg."
+    },
+    "/blogMeta/{metaId}": {
+      "schema": { "$ref": "#/entities/BlogMeta" },
+      "description": "Admin-only one-time blog initialization sentinel."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminAccount" },
+      "description": "Additional Secretariat admin UID allowlist."
+    }
+  }
+}

@@ -1,11 +1,44 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  Timestamp,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
 import { DEFAULT_BLOG_CATEGORIES, SEED_BLOG_POSTS } from '../data/blogData';
+import { SITE_CONFIG } from '../config/siteConfig';
+import { OperationType, auth, db, handleFirestoreError } from '../firebase';
 import { BlogPost, BlogPostInput } from '../types/blog';
 
 export { DEFAULT_BLOG_CATEGORIES };
 
-const BLOG_STORAGE_KEY = 'tra_blog_posts_v1';
+const LEGACY_BLOG_STORAGE_KEY = 'tra_blog_posts_v1';
 const BLOG_CHANGE_EVENT = 'tra-blog-posts-changed';
+const MAX_UPLOAD_BASE64_LENGTH = 650_000;
+const MAX_UPLOAD_BYTES = 500_000;
+
+let cachedPosts: BlogPost[] = [...SEED_BLOG_POSTS];
+let hasLoadedFromFirestore = false;
+let inFlightFetch: Promise<BlogPost[]> | null = null;
+let hasCheckedSeedInit = false;
+
+function clearLegacyLocalBlogStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LEGACY_BLOG_STORAGE_KEY);
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
 
 function stripImageExtension(value: string): string {
   return value.replace(/\.(jpe?g|png|webp|gif|avif|svg)$/i, '');
@@ -33,7 +66,9 @@ export function slugifyTitle(title: string): string {
     .replace(/[^a-z0-9\s-]/g, '')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '');
+    .replace(/^-|-$/g, '')
+    .slice(0, 120)
+    .replace(/-+$/g, '');
   return base || `post-${Date.now()}`;
 }
 
@@ -86,24 +121,6 @@ export function findBlogPostBySlug(
   );
 }
 
-function ensureUniqueSlugs(posts: BlogPost[]): BlogPost[] {
-  const used = new Set<string>();
-  return posts.map((post) => {
-    const rawCandidate = post.slug && !/\.(jpe?g|png|webp|gif|avif|svg)$/i.test(post.slug)
-      ? post.slug
-      : post.title || post.id;
-    const base = slugifyTitle(rawCandidate);
-    let candidate = base;
-    let counter = 2;
-    while (used.has(candidate)) {
-      candidate = `${base}-${counter}`;
-      counter += 1;
-    }
-    used.add(candidate);
-    return candidate === post.slug ? post : { ...post, slug: candidate };
-  });
-}
-
 function sortPosts(posts: BlogPost[]): BlogPost[] {
   return [...posts].sort((a, b) => {
     const dateDiff = b.publishDate.localeCompare(a.publishDate);
@@ -112,128 +129,437 @@ function sortPosts(posts: BlogPost[]): BlogPost[] {
   });
 }
 
-function upgradeSeededPostImages(posts: BlogPost[]): BlogPost[] {
-  const seedById = new Map(SEED_BLOG_POSTS.map((p) => [p.id, p]));
-  return posts.map((post) => {
-    const seed = seedById.get(post.id);
-    if (
-      seed &&
-      post.featuredImageUrl.startsWith('/src/assets/') &&
-      post.updatedAt === seed.updatedAt
-    ) {
-      return { ...post, featuredImageUrl: seed.featuredImageUrl };
-    }
-    return post;
-  });
+function formatFirestoreTimestamp(value: unknown): string {
+  if (value instanceof Timestamp) {
+    return value.toDate().toISOString();
+  }
+  if (typeof value === 'string') return value;
+  return new Date().toISOString();
 }
 
-function readStoredPosts(): BlogPost[] {
-  if (typeof window === 'undefined') {
-    return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
-  }
-  try {
-    const raw = window.localStorage.getItem(BLOG_STORAGE_KEY);
-    if (!raw) {
-      const seeded = sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
-      window.localStorage.setItem(BLOG_STORAGE_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) {
-      return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
-    }
-    return sortPosts(
-      ensureUniqueSlugs(upgradeSeededPostImages(parsed as BlogPost[]))
-    );
-  } catch {
-    return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
-  }
+function docToBlogPost(docId: string, data: Record<string, unknown>): BlogPost {
+  return {
+    id: String(data.id || docId),
+    slug: String(data.slug || docId),
+    title: String(data.title || ''),
+    publishDate: String(data.publishDate || ''),
+    category: String(data.category || ''),
+    featuredImageUrl: String(data.featuredImageUrl || data.image || ''),
+    imageAssetId:
+      typeof data.imageAssetId === 'string' && data.imageAssetId
+        ? data.imageAssetId
+        : undefined,
+    contentBody: String(data.contentBody || ''),
+    author: String(data.author || 'The Reform Alliance Editorial'),
+    updatedAt: formatFirestoreTimestamp(data.updatedAt),
+  };
 }
 
-function writeStoredPosts(posts: BlogPost[]): BlogPost[] {
-  const sorted = sortPosts(ensureUniqueSlugs(posts));
+function notifyBlogListeners(): void {
   if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(BLOG_STORAGE_KEY, JSON.stringify(sorted));
-    } catch {
-      throw new Error(
-        'Browser storage limit reached. Please upload a smaller image or remove an older post.'
-      );
-    }
     window.dispatchEvent(new CustomEvent(BLOG_CHANGE_EVENT));
   }
-  return sorted;
 }
 
-export function getBlogPosts(): BlogPost[] {
-  return readStoredPosts();
+export async function fetchBlogPostsFromFirestore(
+  force = false
+): Promise<BlogPost[]> {
+  clearLegacyLocalBlogStorage();
+  if (!force && inFlightFetch) {
+    return inFlightFetch;
+  }
+
+  inFlightFetch = (async () => {
+    const collectionPath = 'blogPosts';
+    try {
+      const q = query(
+        collection(db, collectionPath),
+        where('status', '==', 'published'),
+        limit(50)
+      );
+      const snapshot = await getDocs(q);
+      const remotePosts = snapshot.docs.map((d) =>
+        docToBlogPost(d.id, d.data() as Record<string, unknown>)
+      );
+
+      if (remotePosts.length === 0) {
+        cachedPosts = sortPosts([...SEED_BLOG_POSTS]);
+      } else {
+        cachedPosts = sortPosts(remotePosts);
+      }
+
+      hasLoadedFromFirestore = true;
+      notifyBlogListeners();
+      return cachedPosts;
+    } catch (error) {
+      hasLoadedFromFirestore = true;
+      cachedPosts = sortPosts(cachedPosts.length ? cachedPosts : SEED_BLOG_POSTS);
+      notifyBlogListeners();
+      handleFirestoreError(error, OperationType.LIST, collectionPath);
+    } finally {
+      inFlightFetch = null;
+    }
+  })();
+
+  return inFlightFetch;
 }
 
-export function createBlogPost(input: BlogPostInput): BlogPost {
-  const existing = readStoredPosts();
+export async function ensureSeedPostsSyncedOnAdmin(): Promise<void> {
+  if (hasCheckedSeedInit) return;
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  hasCheckedSeedInit = true;
+
+  const metaRef = doc(db, 'blogMeta', 'seedInit');
+  try {
+    const metaSnap = await getDoc(metaRef);
+    if (metaSnap.exists()) return;
+
+    const batch = writeBatch(db);
+    for (const seed of SEED_BLOG_POSTS) {
+      const postRef = doc(db, 'blogPosts', seed.slug);
+      const seedImage = seed.featuredImageUrl.slice(0, 500);
+      batch.set(
+        postRef,
+        {
+          id: seed.slug,
+          slug: seed.slug,
+          title: seed.title.slice(0, 200),
+          publishDate: seed.publishDate,
+          category: seed.category.slice(0, 80),
+          featuredImageUrl: seedImage,
+          image: seedImage,
+          description: getBlogExcerpt(seed.contentBody, 200),
+          imageAssetId: '',
+          contentBody: seed.contentBody.slice(0, 50000),
+          author: seed.author.slice(0, 120),
+          authorUid: uid,
+          status: 'published',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    batch.set(metaRef, {
+      seeded: true,
+      updatedByUid: uid,
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    await fetchBlogPostsFromFirestore(true);
+  } catch (error) {
+    hasCheckedSeedInit = false;
+    handleFirestoreError(error, OperationType.WRITE, 'blogMeta/seedInit');
+  }
+}
+
+async function uploadBlogPosterJpeg(
+  dataUrl: string,
+  slugHint: string
+): Promise<{ imageAssetId: string; featuredImageUrl: string }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) {
+    throw new Error('Please sign in with an Admin account before uploading images.');
+  }
+
+  const trimmed = dataUrl.trim();
+  const commaIdx = trimmed.indexOf(',');
+  const base64 = commaIdx >= 0 ? trimmed.slice(commaIdx + 1) : trimmed;
+
+  if (!/^[A-Za-z0-9+/=]+$/.test(base64) || base64.length < 16) {
+    throw new Error('Invalid JPEG image encoding. Please re-select the image file.');
+  }
+  if (base64.length > MAX_UPLOAD_BASE64_LENGTH) {
+    throw new Error(
+      'Compressed image is still too large for storage. Please choose a smaller image.'
+    );
+  }
+
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  const byteLength = Math.max(16, Math.floor((base64.length * 3) / 4) - padding);
+  if (byteLength > MAX_UPLOAD_BYTES) {
+    throw new Error(
+      'Image exceeds the 500 KB upload limit. Please select a smaller JPEG.'
+    );
+  }
+
+  const safeSlugPrefix = slugHint
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
+  const uniqueSuffix = `${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 6)}`;
+  const imageAssetId = `${safeSlugPrefix || 'poster'}-${uniqueSuffix}`.slice(
+    0,
+    120
+  );
+
+  const imagePath = `blogPostImages/${imageAssetId}`;
+  try {
+    await setDoc(doc(db, 'blogPostImages', imageAssetId), {
+      id: imageAssetId,
+      contentType: 'image/jpeg',
+      base64,
+      byteLength,
+      authorUid: uid,
+      status: 'published',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, imagePath);
+  }
+
+  return {
+    imageAssetId,
+    featuredImageUrl: `${SITE_CONFIG.domain}/images/uploads/${imageAssetId}.jpg`,
+  };
+}
+
+async function resolveImageForPersistence(
+  rawUrl: string,
+  existingAssetId: string | undefined,
+  slugHint: string
+): Promise<{ featuredImageUrl: string; imageAssetId: string }> {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { featuredImageUrl: '', imageAssetId: '' };
+  }
+  if (trimmed.startsWith('data:image/')) {
+    return uploadBlogPosterJpeg(trimmed, slugHint);
+  }
+  return {
+    featuredImageUrl: trimmed.slice(0, 500),
+    imageAssetId:
+      trimmed.includes('/images/uploads/') && existingAssetId
+        ? existingAssetId
+        : '',
+  };
+}
+
+export async function createBlogPost(input: BlogPostInput): Promise<BlogPost> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) {
+    throw new Error('Please sign in to the Admin Panel to publish blog posts.');
+  }
+
+  await ensureSeedPostsSyncedOnAdmin().catch(() => undefined);
+  const existing = cachedPosts;
+
   const baseSlug = slugifyTitle(input.title);
   let slug = baseSlug;
   let counter = 2;
   while (existing.some((p) => p.slug === slug)) {
-    slug = `${baseSlug}-${counter}`;
+    const suffix = `-${counter}`;
+    slug = `${baseSlug.slice(0, 128 - suffix.length)}${suffix}`;
     counter += 1;
   }
 
-  const now = new Date().toISOString();
+  const { featuredImageUrl, imageAssetId } = await resolveImageForPersistence(
+    input.featuredImageUrl,
+    input.imageAssetId,
+    slug
+  );
+
+  const trimmedBody = input.contentBody.trim().slice(0, 50000);
+  const postPath = `blogPosts/${slug}`;
+  try {
+    await setDoc(doc(db, 'blogPosts', slug), {
+      id: slug,
+      slug,
+      title: input.title.trim().slice(0, 200),
+      publishDate: input.publishDate,
+      category: input.category.trim().slice(0, 80),
+      featuredImageUrl,
+      image: featuredImageUrl,
+      description: getBlogExcerpt(trimmedBody, 200),
+      imageAssetId,
+      contentBody: trimmedBody,
+      author: (input.author || 'The Reform Alliance Editorial')
+        .trim()
+        .slice(0, 120),
+      authorUid: uid,
+      status: 'published',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, postPath);
+  }
+
   const created: BlogPost = {
-    id: `blog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: slug,
     slug,
-    title: input.title.trim(),
+    title: input.title.trim().slice(0, 200),
     publishDate: input.publishDate,
-    category: input.category.trim(),
-    featuredImageUrl: input.featuredImageUrl.trim(),
-    contentBody: input.contentBody.trim(),
-    author: (input.author || 'The Reform Alliance Editorial').trim(),
-    updatedAt: now,
+    category: input.category.trim().slice(0, 80),
+    featuredImageUrl,
+    imageAssetId: imageAssetId || undefined,
+    contentBody: input.contentBody.trim().slice(0, 50000),
+    author: (input.author || 'The Reform Alliance Editorial')
+      .trim()
+      .slice(0, 120),
+    updatedAt: new Date().toISOString(),
   };
 
-  writeStoredPosts([created, ...existing]);
+  cachedPosts = sortPosts([
+    created,
+    ...cachedPosts.filter((p) => p.slug !== slug),
+  ]);
+  notifyBlogListeners();
   return created;
 }
 
-export function updateBlogPost(id: string, input: BlogPostInput): BlogPost {
-  const existing = readStoredPosts();
-  const target = existing.find((p) => p.id === id);
+export async function updateBlogPost(
+  id: string,
+  input: BlogPostInput
+): Promise<BlogPost> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) {
+    throw new Error('Please sign in to the Admin Panel to save changes.');
+  }
+
+  await ensureSeedPostsSyncedOnAdmin().catch(() => undefined);
+  const target = cachedPosts.find((p) => p.id === id || p.slug === id);
   if (!target) {
     throw new Error('Blog post not found.');
   }
 
   const baseSlug = slugifyTitle(input.title);
-  let slug = baseSlug;
+  let nextSlug = baseSlug;
   let counter = 2;
-  while (existing.some((p) => p.id !== id && p.slug === slug)) {
-    slug = `${baseSlug}-${counter}`;
+  while (
+    cachedPosts.some(
+      (p) => p.id !== target.id && p.slug !== target.slug && p.slug === nextSlug
+    )
+  ) {
+    const suffix = `-${counter}`;
+    nextSlug = `${baseSlug.slice(0, 128 - suffix.length)}${suffix}`;
     counter += 1;
   }
 
+  const { featuredImageUrl, imageAssetId } = await resolveImageForPersistence(
+    input.featuredImageUrl,
+    target.imageAssetId,
+    nextSlug
+  );
+
+  const trimmedTitle = input.title.trim().slice(0, 200);
+  const trimmedCategory = input.category.trim().slice(0, 80);
+  const trimmedBody = input.contentBody.trim().slice(0, 50000);
+  const trimmedAuthor = (
+    input.author ||
+    target.author ||
+    'The Reform Alliance Editorial'
+  )
+    .trim()
+    .slice(0, 120);
+
+  const trimmedDescription = getBlogExcerpt(trimmedBody, 200);
+
+  if (nextSlug === target.slug) {
+    const postPath = `blogPosts/${target.slug}`;
+    try {
+      await updateDoc(doc(db, 'blogPosts', target.slug), {
+        title: trimmedTitle,
+        publishDate: input.publishDate,
+        category: trimmedCategory,
+        featuredImageUrl,
+        image: featuredImageUrl,
+        description: trimmedDescription,
+        imageAssetId,
+        contentBody: trimmedBody,
+        author: trimmedAuthor,
+        status: 'published',
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, postPath);
+    }
+  } else {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'blogPosts', nextSlug), {
+      id: nextSlug,
+      slug: nextSlug,
+      title: trimmedTitle,
+      publishDate: input.publishDate,
+      category: trimmedCategory,
+      featuredImageUrl,
+      image: featuredImageUrl,
+      description: trimmedDescription,
+      imageAssetId,
+      contentBody: trimmedBody,
+      author: trimmedAuthor,
+      authorUid: uid,
+      status: 'published',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.delete(doc(db, 'blogPosts', target.slug));
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `blogPosts/${nextSlug}`);
+    }
+  }
+
+  if (
+    target.imageAssetId &&
+    target.imageAssetId !== imageAssetId &&
+    featuredImageUrl !== target.featuredImageUrl
+  ) {
+    void deleteDoc(doc(db, 'blogPostImages', target.imageAssetId)).catch(
+      () => undefined
+    );
+  }
+
   const updated: BlogPost = {
-    ...target,
-    slug,
-    title: input.title.trim(),
+    id: nextSlug,
+    slug: nextSlug,
+    title: trimmedTitle,
     publishDate: input.publishDate,
-    category: input.category.trim(),
-    featuredImageUrl: input.featuredImageUrl.trim(),
-    contentBody: input.contentBody.trim(),
-    author: (input.author || target.author || 'The Reform Alliance Editorial').trim(),
+    category: trimmedCategory,
+    featuredImageUrl,
+    imageAssetId: imageAssetId || undefined,
+    contentBody: trimmedBody,
+    author: trimmedAuthor,
     updatedAt: new Date().toISOString(),
   };
 
-  writeStoredPosts(existing.map((p) => (p.id === id ? updated : p)));
+  cachedPosts = sortPosts([
+    updated,
+    ...cachedPosts.filter((p) => p.id !== target.id && p.slug !== target.slug),
+  ]);
+  notifyBlogListeners();
   return updated;
 }
 
-export function deleteBlogPost(id: string): void {
-  const existing = readStoredPosts();
-  writeStoredPosts(existing.filter((p) => p.id !== id));
-}
+export async function deleteBlogPost(id: string): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) {
+    throw new Error('Please sign in to the Admin Panel to delete posts.');
+  }
 
-export function resetBlogPostsToSeed(): BlogPost[] {
-  return writeStoredPosts(SEED_BLOG_POSTS);
+  const target = cachedPosts.find((p) => p.id === id || p.slug === id);
+  const docId = target ? target.slug : id;
+  const postPath = `blogPosts/${docId}`;
+
+  try {
+    await deleteDoc(doc(db, 'blogPosts', docId));
+    if (target?.imageAssetId) {
+      await deleteDoc(doc(db, 'blogPostImages', target.imageAssetId)).catch(
+        () => undefined
+      );
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, postPath);
+  }
+
+  cachedPosts = cachedPosts.filter((p) => p.id !== id && p.slug !== docId);
+  notifyBlogListeners();
 }
 
 export function formatPublishDate(dateStr: string): string {
@@ -268,23 +594,53 @@ export function useBlogPosts(): {
   posts: BlogPost[];
   loading: boolean;
   error: string | null;
-  reload: () => void;
+  reload: () => Promise<void>;
 } {
-  const [posts, setPosts] = useState<BlogPost[]>(() => readStoredPosts());
+  const [posts, setPosts] = useState<BlogPost[]>(() => cachedPosts);
+  const [loading, setLoading] = useState<boolean>(!hasLoadedFromFirestore);
+  const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(() => {
-    setPosts(readStoredPosts());
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const fresh = await fetchBlogPostsFromFirestore(true);
+      setPosts(fresh);
+    } catch (err) {
+      setPosts(cachedPosts);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load latest blog posts from the server.'
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    const sync = () => setPosts(readStoredPosts());
+    const sync = () => setPosts([...cachedPosts]);
     window.addEventListener(BLOG_CHANGE_EVENT, sync);
-    window.addEventListener('storage', sync);
+
+    if (!hasLoadedFromFirestore) {
+      setLoading(true);
+      fetchBlogPostsFromFirestore()
+        .then((loaded) => {
+          setPosts(loaded);
+          setError(null);
+        })
+        .catch(() => {
+          setPosts(cachedPosts);
+        })
+        .finally(() => {
+          setLoading(false);
+        });
+    }
+
     return () => {
       window.removeEventListener(BLOG_CHANGE_EVENT, sync);
-      window.removeEventListener('storage', sync);
     };
   }, []);
 
-  return { posts, loading: false, error: null, reload };
+  return { posts, loading, error, reload };
 }

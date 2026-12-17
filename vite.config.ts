@@ -12,6 +12,19 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'serve-uploaded-blog-images-dev',
+        configureServer(server) {
+          server.middlewares.use('/images/uploads', async (req, res, next) => {
+            try {
+              const mod = await import('./api/blog-image.js');
+              await mod.default(req, res);
+            } catch {
+              next();
+            }
+          });
+        },
+      },
       // Copies src/assets into dist/ and pre-renders per-post HTML files
       // with dedicated Open Graph & Twitter Card tags for social crawlers.
       {

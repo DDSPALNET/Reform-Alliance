@@ -110,33 +110,33 @@ const FALLBACK_NEWS_ARTICLES = [
   },
 ];
 
-function loadSeoCatalog() {
+function loadJsonFile(relativeSegments) {
   try {
-    const catalogPath = path.resolve(
-      process.cwd(),
-      'src',
-      'data',
-      'seoCatalog.json'
-    );
-    if (fs.existsSync(catalogPath)) {
-      const parsed = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
-      if (
-        parsed &&
-        Array.isArray(parsed.blogPosts) &&
-        Array.isArray(parsed.newsArticles)
-      ) {
-        return {
-          canonicalOrigin: parsed.canonicalOrigin || FALLBACK_ORIGIN,
-          defaultTitle: parsed.defaultTitle || FALLBACK_TITLE,
-          defaultDescription: parsed.defaultDescription || FALLBACK_DESCRIPTION,
-          defaultBanner: parsed.defaultBanner || FALLBACK_BANNER,
-          blogPosts: parsed.blogPosts,
-          newsArticles: parsed.newsArticles,
-        };
-      }
+    const filePath = path.resolve(process.cwd(), ...relativeSegments);
+    if (fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
     }
   } catch {
-    // Fall back to embedded catalog
+    // Ignore read errors
+  }
+  return null;
+}
+
+function loadSeoCatalog() {
+  const parsed = loadJsonFile(['src', 'data', 'seoCatalog.json']);
+  if (
+    parsed &&
+    Array.isArray(parsed.blogPosts) &&
+    Array.isArray(parsed.newsArticles)
+  ) {
+    return {
+      canonicalOrigin: parsed.canonicalOrigin || FALLBACK_ORIGIN,
+      defaultTitle: parsed.defaultTitle || FALLBACK_TITLE,
+      defaultDescription: parsed.defaultDescription || FALLBACK_DESCRIPTION,
+      defaultBanner: parsed.defaultBanner || FALLBACK_BANNER,
+      blogPosts: parsed.blogPosts,
+      newsArticles: parsed.newsArticles,
+    };
   }
   return {
     canonicalOrigin: FALLBACK_ORIGIN,
@@ -146,6 +146,130 @@ function loadSeoCatalog() {
     blogPosts: FALLBACK_BLOG_POSTS,
     newsArticles: FALLBACK_NEWS_ARTICLES,
   };
+}
+
+function buildExcerpt(text, maxLength = 155) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  if (clean.length <= maxLength) return clean;
+  return `${clean.slice(0, maxLength).trimEnd()}…`;
+}
+
+function loadFirebaseConfig() {
+  const fileConfig = loadJsonFile(['firebase-applet-config.json']) || {};
+  const projectId =
+    process.env.FIREBASE_PROJECT_ID ||
+    process.env.VITE_FIREBASE_PROJECT_ID ||
+    fileConfig.projectId ||
+    '';
+  const firestoreDatabaseId =
+    process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
+    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
+    fileConfig.firestoreDatabaseId ||
+    '';
+  const apiKey =
+    process.env.FIREBASE_API_KEY ||
+    process.env.VITE_FIREBASE_API_KEY ||
+    fileConfig.apiKey ||
+    '';
+
+  if (!projectId || !firestoreDatabaseId || !apiKey) {
+    return null;
+  }
+  return { projectId, firestoreDatabaseId, apiKey };
+}
+
+function firestoreDocToCatalogEntry(doc) {
+  const fields = doc?.fields;
+  if (!fields || fields.status?.stringValue !== 'published') return null;
+  const slug = String(fields.slug?.stringValue || '').trim();
+  const rawTitle = String(fields.title?.stringValue || '').trim();
+  if (!slug || !rawTitle) return null;
+
+  const title = rawTitle.includes('The Reform Alliance')
+    ? rawTitle
+    : `${rawTitle} — The Reform Alliance Blog`;
+  const explicitDescription = String(fields.description?.stringValue || '').trim();
+  const description =
+    explicitDescription ||
+    buildExcerpt(fields.contentBody?.stringValue || '') ||
+    FALLBACK_DESCRIPTION;
+  const image = String(
+    fields.image?.stringValue || fields.featuredImageUrl?.stringValue || ''
+  ).trim();
+
+  return {
+    slug,
+    title,
+    description,
+    image,
+    imageAlt: rawTitle,
+    author: String(fields.author?.stringValue || 'The Reform Alliance Editorial'),
+    publishDate: String(fields.publishDate?.stringValue || ''),
+    category: String(fields.category?.stringValue || ''),
+  };
+}
+
+async function fetchBlogPostsFromFirestore(rawSlug) {
+  const fbConfig = loadFirebaseConfig();
+  if (!fbConfig) {
+    return [];
+  }
+
+  const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    fbConfig.projectId
+  )}/databases/${encodeURIComponent(fbConfig.firestoreDatabaseId)}/documents`;
+  const apiKeyParam = `key=${encodeURIComponent(fbConfig.apiKey)}`;
+
+  // 1) Fast O(1) lookup by normalized slug document ID
+  const directSlug = slugifyText(normalizeSlugInput(rawSlug));
+  if (directSlug && /^[a-z0-9-]+$/.test(directSlug)) {
+    try {
+      const directRes = await fetch(
+        `${baseDocsUrl}/blogPosts/${encodeURIComponent(directSlug)}?${apiKeyParam}`,
+        { headers: { Accept: 'application/json' } }
+      );
+      if (directRes.ok) {
+        const doc = await directRes.json();
+        const entry = firestoreDocToCatalogEntry(doc);
+        if (entry) return [entry];
+      }
+    } catch {
+      // Fall through to structured query
+    }
+  }
+
+  // 2) Fallback query across all published blogPosts for case/extension/stem matches
+  try {
+    const queryRes = await fetch(`${baseDocsUrl}:runQuery?${apiKeyParam}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'blogPosts' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'status' },
+              op: 'EQUAL',
+              value: { stringValue: 'published' },
+            },
+          },
+          limit: 100,
+        },
+      }),
+    });
+    if (!queryRes.ok) return [];
+    const rows = await queryRes.json();
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .map((row) => firestoreDocToCatalogEntry(row?.document))
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 function stripImageExtension(value) {
@@ -301,16 +425,35 @@ function stripExistingSocialTags(html) {
  * @param {import('node:http').IncomingMessage} req
  * @param {import('node:http').ServerResponse} res
  */
-export default function handler(req, res) {
+export default async function handler(req, res) {
   const catalogData = loadSeoCatalog();
   const canonicalOrigin = catalogData.canonicalOrigin;
   const parsedUrl = new URL(req.url || '/', canonicalOrigin);
-  const type = parsedUrl.searchParams.get('type') === 'news' ? 'news' : 'blog';
-  const rawSlug = parsedUrl.searchParams.get('slug') || '';
+  let type = parsedUrl.searchParams.get('type') === 'news' ? 'news' : 'blog';
+  let rawSlug = parsedUrl.searchParams.get('slug') || '';
+  if (!rawSlug) {
+    const newsMatch = parsedUrl.pathname.match(/^\/news\/(.+?)\/?$/i);
+    const blogMatch = parsedUrl.pathname.match(/^\/blog\/(.+?)\/?$/i);
+    if (newsMatch) {
+      type = 'news';
+      rawSlug = newsMatch[1];
+    } else if (blogMatch) {
+      type = 'blog';
+      rawSlug = blogMatch[1];
+    }
+  }
 
-  const entries =
-    type === 'news' ? catalogData.newsArticles : catalogData.blogPosts;
-  const matched = rawSlug ? findCatalogEntry(entries, rawSlug) : null;
+  let matched = null;
+  if (rawSlug) {
+    if (type === 'blog') {
+      const firestoreEntries = await fetchBlogPostsFromFirestore(rawSlug);
+      matched =
+        findCatalogEntry(firestoreEntries, rawSlug) ||
+        findCatalogEntry(catalogData.blogPosts, rawSlug);
+    } else {
+      matched = findCatalogEntry(catalogData.newsArticles, rawSlug);
+    }
+  }
 
   const resolvedSlug = matched
     ? matched.slug
@@ -379,7 +522,7 @@ export default function handler(req, res) {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader(
     'Cache-Control',
-    'public, max-age=0, s-maxage=300, stale-while-revalidate=600'
+    'public, max-age=0, s-maxage=60, stale-while-revalidate=300'
   );
   res.end(finalHtml);
 }

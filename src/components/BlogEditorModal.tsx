@@ -115,11 +115,6 @@ async function processUploadedImageFile(file: File): Promise<string> {
 
   const rawDataUrl = await readFileAsDataUrl(file);
 
-  // Preserve compact GIFs or small already-optimized images directly
-  if (file.type === 'image/gif' && rawDataUrl.length <= 350_000) {
-    return rawDataUrl;
-  }
-
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -129,39 +124,38 @@ async function processUploadedImageFile(file: File): Promise<string> {
         return;
       }
 
-      if (
-        naturalWidth <= MAX_UPLOAD_DIMENSION &&
-        naturalHeight <= MAX_UPLOAD_DIMENSION &&
-        rawDataUrl.length <= 250_000
-      ) {
-        resolve(rawDataUrl);
-        return;
-      }
+      const tryEncode = (maxDim: number, quality: number): string => {
+        const scale = Math.min(1, maxDim / naturalWidth, maxDim / naturalHeight);
+        const targetWidth = Math.max(1, Math.round(naturalWidth * scale));
+        const targetHeight = Math.max(1, Math.round(naturalHeight * scale));
 
-      const scale = Math.min(
-        1,
-        MAX_UPLOAD_DIMENSION / naturalWidth,
-        MAX_UPLOAD_DIMENSION / naturalHeight
-      );
-      const targetWidth = Math.max(1, Math.round(naturalWidth * scale));
-      const targetHeight = Math.max(1, Math.round(naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetWidth;
+        canvas.height = targetHeight;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return rawDataUrl;
 
-      const canvas = document.createElement('canvas');
-      canvas.width = targetWidth;
-      canvas.height = targetHeight;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(rawDataUrl);
-        return;
-      }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, targetWidth, targetHeight);
+        ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+        return canvas.toDataURL('image/jpeg', quality);
+      };
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, targetWidth, targetHeight);
-      ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+      const attempts: [number, number][] = [
+        [MAX_UPLOAD_DIMENSION, 0.84],
+        [MAX_UPLOAD_DIMENSION, 0.72],
+        [1080, 0.72],
+        [960, 0.64],
+        [800, 0.56],
+      ];
 
-      let encoded = canvas.toDataURL('image/jpeg', 0.84);
-      if (encoded.length > 500_000) {
-        encoded = canvas.toDataURL('image/jpeg', 0.7);
+      let encoded = rawDataUrl;
+      for (const [dim, quality] of attempts) {
+        encoded = tryEncode(dim, quality);
+        if (encoded.length <= 580_000) {
+          resolve(encoded);
+          return;
+        }
       }
       resolve(encoded);
     };
@@ -295,9 +289,9 @@ export const BlogEditorModal: React.FC<BlogEditorModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isProcessingImage) return;
+    if (isProcessingImage || isSaving) return;
     setSubmitError(null);
     const nextErrors: Record<string, string> = {};
 
@@ -334,6 +328,7 @@ export const BlogEditorModal: React.FC<BlogEditorModalProps> = ({
       publishDate,
       category: resolvedCategory,
       featuredImageUrl,
+      imageAssetId: editingPost?.imageAssetId,
       contentBody,
       author,
     };
@@ -341,10 +336,10 @@ export const BlogEditorModal: React.FC<BlogEditorModalProps> = ({
     setIsSaving(true);
     try {
       if (editingPost) {
-        const updated = updateBlogPost(editingPost.id, payload);
+        const updated = await updateBlogPost(editingPost.id, payload);
         onSaved(updated, 'edit');
       } else {
-        const created = createBlogPost(payload);
+        const created = await createBlogPost(payload);
         onSaved(created, 'create');
       }
       onClose();

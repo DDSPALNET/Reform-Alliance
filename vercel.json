@@ -5,7 +5,10 @@
   "trailingSlash": false,
   "functions": {
     "api/og.js": {
-      "includeFiles": "{dist/index.html,src/data/seoCatalog.json}"
+      "includeFiles": "{dist/index.html,src/data/seoCatalog.json,firebase-applet-config.json}"
+    },
+    "api/blog-image.js": {
+      "includeFiles": "firebase-applet-config.json"
     }
   },
   "headers": [
@@ -45,6 +48,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/images/uploads/:file",
+      "destination": "/api/blog-image?file=:file"
+    },
     {
       "source": "/blog/:slug/",
       "destination": "/api/og?type=blog&slug=:slug"

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Lock,
@@ -10,8 +10,6 @@ import {
   Search,
   CheckCircle2,
   AlertCircle,
-  Eye,
-  EyeOff,
   Loader2,
   ShieldCheck,
 } from 'lucide-react';
@@ -21,6 +19,7 @@ import { useAdminAuth } from '../context/AdminAuthContext';
 import {
   DEFAULT_BLOG_CATEGORIES,
   deleteBlogPost,
+  ensureSeedPostsSyncedOnAdmin,
   formatPublishDate,
   useBlogPosts,
 } from '../services/blogStore';
@@ -29,23 +28,18 @@ import { BlogPost } from '../types/blog';
 export const AdminPage: React.FC = () => {
   const {
     loading: authLoading,
-    needsSetup,
     authenticated,
-    setupAdmin,
-    login,
+    user,
+    authNotice,
+    loginWithGoogle,
     logout,
   } = useAdminAuth();
 
   const { posts, loading: postsLoading, reload } = useBlogPosts();
 
-  // Auth form states
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  // Dashboard states
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [editorOpen, setEditorOpen] = useState(false);
@@ -57,6 +51,12 @@ export const AdminPage: React.FC = () => {
     text: string;
     slug?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (authenticated) {
+      void ensureSeedPostsSyncedOnAdmin().catch(() => undefined);
+    }
+  }, [authenticated]);
 
   const categories = useMemo(() => {
     const unique = new Set<string>(DEFAULT_BLOG_CATEGORIES);
@@ -89,43 +89,14 @@ export const AdminPage: React.FC = () => {
     return formatPublishDate(posts[0].publishDate);
   }, [posts]);
 
-  const handleSetupSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGoogleLogin = async () => {
     setAuthError(null);
-    if (password.length < 8) {
-      setAuthError('Please choose a password of at least 8 characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setAuthError('Passwords do not match.');
-      return;
-    }
     setAuthSubmitting(true);
-    const result = await setupAdmin(password);
+    const result = await loginWithGoogle();
     setAuthSubmitting(false);
-    if (!result.ok) {
-      setAuthError(result.error || 'Setup failed.');
-      return;
+    if (!result.ok && result.error) {
+      setAuthError(result.error);
     }
-    setPassword('');
-    setConfirmPassword('');
-  };
-
-  const handleLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    if (!password) {
-      setAuthError('Please enter the admin password.');
-      return;
-    }
-    setAuthSubmitting(true);
-    const result = await login(password);
-    setAuthSubmitting(false);
-    if (!result.ok) {
-      setAuthError(result.error || 'Sign in failed.');
-      return;
-    }
-    setPassword('');
   };
 
   const handleOpenCreate = () => {
@@ -138,11 +109,11 @@ export const AdminPage: React.FC = () => {
     setEditorOpen(true);
   };
 
-  const handleDeleteConfirmed = (post: BlogPost) => {
+  const handleDeleteConfirmed = async (post: BlogPost) => {
     if (!authenticated) return;
     setDeletingId(post.id);
     try {
-      deleteBlogPost(post.id);
+      await deleteBlogPost(post.id);
       setConfirmDeleteId(null);
       setBannerMessage({
         type: 'success',
@@ -163,13 +134,12 @@ export const AdminPage: React.FC = () => {
       type: 'success',
       text:
         mode === 'create'
-          ? `Published “${saved.title}”.`
+          ? `Published “${saved.title}” across all devices.`
           : `Updated “${saved.title}”.`,
       slug: saved.slug,
     });
   };
 
-  // Loading state
   if (authLoading) {
     return (
       <section className="bg-[#F5F7FA] py-24">
@@ -187,16 +157,12 @@ export const AdminPage: React.FC = () => {
     );
   }
 
-  // Unauthenticated: First-Run Setup OR Sign In
   if (!authenticated) {
+    const activeError = authError || authNotice;
     return (
       <>
         <SEOHead
-          title={
-            needsSetup
-              ? 'Admin Setup — The Reform Alliance'
-              : 'Admin Login — The Reform Alliance'
-          }
+          title="Admin Login — The Reform Alliance"
           description="Authorised Secretariat login to manage The Reform Alliance blog."
         />
 
@@ -208,110 +174,50 @@ export const AdminPage: React.FC = () => {
                   <Lock className="w-5 h-5" />
                 </div>
                 <h1 className="font-display font-bold text-2xl text-white">
-                  {needsSetup ? 'Set Up Admin Password' : 'Secretariat Admin Login'}
+                  Secretariat Admin Login
                 </h1>
                 <p className="text-xs sm:text-sm text-white/85 leading-relaxed">
-                  {needsSetup
-                    ? 'Claim administrator access for The Reform Alliance blog by choosing a strong password.'
-                    : 'Sign in with your administrator password to add, edit, or delete blog posts.'}
+                  Sign in with an authorised Secretariat Google account to publish, edit, or delete blog posts across all devices.
                 </p>
               </div>
 
-              <form
-                onSubmit={needsSetup ? handleSetupSubmit : handleLoginSubmit}
-                noValidate
-                className="p-6 sm:p-7 space-y-5"
-              >
-                {authError && (
+              <div className="p-6 sm:p-7 space-y-5">
+                {activeError && (
                   <div
                     role="alert"
                     className="p-3.5 rounded-md bg-[#FDF8EC] border border-[#B58E31]/60 text-xs sm:text-sm text-[#111827] flex items-start gap-2"
                   >
                     <AlertCircle className="w-4 h-4 text-[#856514] shrink-0 mt-0.5" />
-                    <span>{authError}</span>
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="admin-password"
-                    className="block text-sm font-semibold text-[#111827] mb-1.5"
-                  >
-                    {needsSetup ? 'Choose Admin Password *' : 'Admin Password *'}
-                  </label>
-                  <div className="relative">
-                    <input
-                      id="admin-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoFocus
-                      autoComplete={
-                        needsSetup ? 'new-password' : 'current-password'
-                      }
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder={
-                        needsSetup
-                          ? 'Minimum 8 characters'
-                          : 'Enter administrator password'
-                      }
-                      className="w-full min-h-[44px] pl-3.5 pr-11 py-2.5 text-sm bg-white border border-neutral-300 rounded-md focus:border-[#0E2B48] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      aria-label={
-                        showPassword ? 'Hide password' : 'Show password'
-                      }
-                      className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center text-neutral-500 hover:text-[#111827]"
-                    >
-                      {showPassword ? (
-                        <EyeOff className="w-4 h-4" />
-                      ) : (
-                        <Eye className="w-4 h-4" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {needsSetup && (
-                  <div>
-                    <label
-                      htmlFor="admin-confirm-password"
-                      className="block text-sm font-semibold text-[#111827] mb-1.5"
-                    >
-                      Confirm Admin Password *
-                    </label>
-                    <input
-                      id="admin-confirm-password"
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter your password"
-                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-neutral-300 rounded-md focus:border-[#0E2B48] focus:outline-none"
-                    />
+                    <span>{activeError}</span>
                   </div>
                 )}
 
                 <button
-                  type="submit"
+                  type="button"
                   disabled={authSubmitting}
+                  onClick={() => void handleGoogleLogin()}
                   className="w-full min-h-[48px] px-6 py-3 text-sm font-bold bg-[#0E2B48] text-white rounded-md hover:bg-[#091D33] disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2"
                 >
                   {authSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>
-                    {needsSetup ? 'Save Password & Enter Panel' : 'Sign In'}
-                  </span>
+                  <span>Sign in with Google</span>
                 </button>
 
-                {needsSetup && (
-                  <div className="p-3.5 rounded-md bg-[#F5F7FA] border border-neutral-200 flex items-start gap-2.5 text-xs text-neutral-600 leading-relaxed">
-                    <ShieldCheck className="w-4 h-4 text-[#1E6B38] shrink-0 mt-0.5" />
-                    <span>
-                      This one-time setup locks automatically once claimed. Subsequent password changes are restricted to developer access only.
-                    </span>
-                  </div>
+                {user && (
+                  <button
+                    type="button"
+                    onClick={() => void logout()}
+                    className="w-full min-h-[42px] px-4 py-2 text-xs font-semibold bg-[#F5F7FA] border border-neutral-300 text-[#111827] rounded-md hover:border-[#0E2B48]"
+                  >
+                    Sign Out ({user.email || 'Current Account'})
+                  </button>
                 )}
+
+                <div className="p-3.5 rounded-md bg-[#F5F7FA] border border-neutral-200 flex items-start gap-2.5 text-xs text-neutral-600 leading-relaxed">
+                  <ShieldCheck className="w-4 h-4 text-[#1E6B38] shrink-0 mt-0.5" />
+                  <span>
+                    Posts and uploaded JPEG flyers published here are stored centrally so visitors and WhatsApp link previews resolve immediately.
+                  </span>
+                </div>
 
                 <div className="pt-2 border-t border-neutral-100 text-center">
                   <Link
@@ -321,7 +227,7 @@ export const AdminPage: React.FC = () => {
                     ← Return to Public Blog
                   </Link>
                 </div>
-              </form>
+              </div>
             </div>
           </div>
         </section>
@@ -329,7 +235,6 @@ export const AdminPage: React.FC = () => {
     );
   }
 
-  // Authenticated Admin Dashboard
   return (
     <>
       <SEOHead
@@ -337,7 +242,6 @@ export const AdminPage: React.FC = () => {
         description="Manage, add, edit, and delete blog posts for The Reform Alliance."
       />
 
-      {/* Admin Top Header */}
       <section className="bg-[#0E2B48] text-white py-10 sm:py-12 border-b border-[#091D33]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-1.5">
@@ -348,7 +252,7 @@ export const AdminPage: React.FC = () => {
               Blog Admin Panel
             </h1>
             <p className="text-sm text-white/85">
-              Create, update, and manage published articles on The Reform Alliance Blog.
+              Signed in as {user?.email || 'Administrator'}. Publish and manage articles across all devices.
             </p>
           </div>
 
@@ -372,7 +276,7 @@ export const AdminPage: React.FC = () => {
 
             <button
               type="button"
-              onClick={logout}
+              onClick={() => void logout()}
               className="min-h-[44px] px-4 py-2.5 text-xs sm:text-sm font-semibold text-white border border-white/30 rounded-md hover:bg-white/10 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -384,7 +288,6 @@ export const AdminPage: React.FC = () => {
 
       <section className="bg-[#F5F7FA] py-10 sm:py-12 min-h-[60vh]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          {/* Status Banner */}
           {bannerMessage && (
             <div
               role="status"
@@ -423,7 +326,6 @@ export const AdminPage: React.FC = () => {
             </div>
           )}
 
-          {/* Summary KPI Strip */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
             <div className="bg-white border border-neutral-200 rounded-lg p-5">
               <p className="text-xs font-medium text-neutral-500">
@@ -451,7 +353,6 @@ export const AdminPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Filter & Search Bar */}
           <div className="bg-white border border-neutral-200 rounded-lg p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {categories.map((cat) => (
@@ -483,7 +384,6 @@ export const AdminPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Posts Management List */}
           {postsLoading && posts.length === 0 ? (
             <div className="bg-white border border-neutral-200 rounded-lg p-12 text-center">
               <Loader2 className="w-6 h-6 animate-spin text-[#0E2B48] mx-auto" />
