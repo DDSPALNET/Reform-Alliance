@@ -2,9 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "outputDirectory": "dist",
+  "trailingSlash": false,
   "functions": {
     "api/og.js": {
-      "includeFiles": "dist/index.html"
+      "includeFiles": "{dist/index.html,src/data/seoCatalog.json}"
     }
   },
   "rewrites": [

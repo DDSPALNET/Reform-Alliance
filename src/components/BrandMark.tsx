@@ -158,6 +158,12 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
     const resolvedImage = resolveAbsoluteShareImageUrl(image);
     const resolvedAlt = imageAlt || title;
 
+    const imageMime = /\.png(\?|$)/i.test(resolvedImage)
+      ? 'image/png'
+      : /\.webp(\?|$)/i.test(resolvedImage)
+        ? 'image/webp'
+        : 'image/jpeg';
+
     upsertMetaTag('name', 'description', description);
     upsertMetaTag('property', 'og:type', type);
     upsertMetaTag('property', 'og:site_name', 'The Reform Alliance');
@@ -166,6 +172,9 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
     upsertMetaTag('property', 'og:description', description);
     upsertMetaTag('property', 'og:image', resolvedImage);
     upsertMetaTag('property', 'og:image:secure_url', resolvedImage);
+    upsertMetaTag('property', 'og:image:type', imageMime);
+    upsertMetaTag('property', 'og:image:width', '1200');
+    upsertMetaTag('property', 'og:image:height', '630');
     upsertMetaTag('property', 'og:image:alt', resolvedAlt);
 
     upsertMetaTag('name', 'twitter:card', 'summary_large_image');

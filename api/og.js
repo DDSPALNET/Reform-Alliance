@@ -1,87 +1,128 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const CANONICAL_ORIGIN = 'https://reformalliance.ng';
-const DEFAULT_TITLE = 'The Reform Alliance — Reform Begins With Us';
-const DEFAULT_DESCRIPTION =
+const FALLBACK_ORIGIN = 'https://reformalliance.ng';
+const FALLBACK_TITLE = 'The Reform Alliance — Reform Begins With Us';
+const FALLBACK_DESCRIPTION =
   'The Reform Alliance is a Nigerian civic and leadership movement dedicated to empowering communities, promoting accountability, and inspiring positive change.';
-const DEFAULT_FLYER = '/assets/aistudio/1796760639046_61dbdee1.jpg';
+const FALLBACK_BANNER = '/assets/aistudio/1796760639046_61dbdee1.jpg';
 
-const BLOG_CATALOG = {
-  'why-civic-discipline-must-precede-national-renewal': {
+const FALLBACK_BLOG_POSTS = [
+  {
     slug: 'why-civic-discipline-must-precede-national-renewal',
     title: 'Why Civic Discipline Must Precede National Renewal — The Reform Alliance Blog',
     description:
       'Lasting national development does not start inside distant chambers; it begins with how ordinary citizens uphold standards in their neighbourhoods, schools, and local institutions.',
     image: '/src/assets/images/hero_civic_leaders_1796129908798.jpg',
+    imageAlt: 'Nigerian civic leaders collaborating during a movement strategy briefing',
     author: 'The Reform Alliance Editorial',
     publishDate: '2026-04-12',
     category: 'Civic Leadership',
   },
-  'field-notes-kwara-goldmines-and-inclusive-local-growth': {
+  {
     slug: 'field-notes-kwara-goldmines-and-inclusive-local-growth',
     title: 'Field Notes: Kwara Goldmines & Inclusive Local Growth — The Reform Alliance Blog',
     description:
       'State-level wealth creation requires looking closely at under-mapped economic assets, artisan livelihoods, and transparent environmental stewardship.',
     image: '/src/assets/images/news_kwara_governance_1796129910256.jpg',
+    imageAlt: 'Policy researchers reviewing Kwara state development maps and briefs',
     author: 'Research & Policy Desk',
     publishDate: '2026-04-02',
     category: 'Governance & Policy',
   },
-  'building-clean-and-safe-wards-through-citizen-service': {
+  {
     slug: 'building-clean-and-safe-wards-through-citizen-service',
     title: 'Building Clean and Safe Wards Through Citizen Service — The Reform Alliance Blog',
     description:
       'Every monthly Community Service Day reminds us that citizenship carries active responsibility across wards and local communities.',
     image: '/src/assets/images/pillar_community_outreach_1796129910123.jpg',
+    imageAlt: 'Volunteers conducting neighbourhood environmental and community outreach',
     author: 'Community Service Directorate',
     publishDate: '2026-03-21',
     category: 'Community Impact',
   },
-};
+];
 
-const NEWS_CATALOG = {
-  'reform-begins-with-us-national-civic-charter': {
+const FALLBACK_NEWS_ARTICLES = [
+  {
     slug: 'reform-begins-with-us-national-civic-charter',
     title: 'Reform Begins With Us: Advancing Disciplined Citizenship Across Nigeria — The Reform Alliance',
     description:
       'The Reform Alliance outlines its non-partisan framework for civic education, ethical leadership formation, and grassroots community service across Nigeria.',
     image: '/src/assets/images/hero_civic_leaders_1796129908798.jpg',
+    imageAlt: 'Nigerian civic leaders collaborating during a movement strategy briefing',
     author: 'Central Secretariat',
     publishDate: 'April 2026',
     category: 'Press Releases',
   },
-  'kwara-goldmines-thesis-unlocking-accountable-local-wealth': {
+  {
     slug: 'kwara-goldmines-thesis-unlocking-accountable-local-wealth',
     title: 'The Kwara Goldmines Thesis: Unlocking Accountable Local Wealth — The Reform Alliance',
     description:
       'An introduction to our flagship sub-national research initiative examining mineral governance, agricultural corridors, and transparent local development.',
     image: '/src/assets/images/news_kwara_governance_1796129910256.jpg',
+    imageAlt: 'Policy researchers reviewing Kwara state development maps and briefs',
     author: 'Policy & Research Directorate',
     publishDate: 'March 2026',
     category: 'Policy Insights',
   },
-  'women-and-youth-at-the-centre-of-community-renewal': {
+  {
     slug: 'women-and-youth-at-the-centre-of-community-renewal',
     title: 'Women and Youth at the Centre of Community Renewal — The Reform Alliance',
     description:
       'Highlights from our regional empowerment workshops equipping emerging leaders with practical civic, project, and enterprise skills.',
     image: '/src/assets/images/pillar_empowerment_workshop_1796129909479.jpg',
+    imageAlt: 'Diverse Nigerian women and youth engaged in an empowerment workshop',
     author: 'Youth & Women Inclusion Directorate',
     publishDate: 'March 2026',
     category: 'Event Reports',
   },
-  'why-fact-verification-is-a-patriotic-duty': {
+  {
     slug: 'why-fact-verification-is-a-patriotic-duty',
     title: 'Why Fact Verification Is a Patriotic Civic Duty — The Reform Alliance',
     description:
       'In an era of rapid rumour and polarisation, disciplined citizens strengthen national unity by refusing to amplify unverified claims.',
     image: '/src/assets/images/news_civic_engagement_1796129909518.jpg',
+    imageAlt: 'Citizens discussing verified civic information outdoors',
     author: 'The Reform Alliance Editorial',
     publishDate: 'February 2026',
     category: 'Opinion Pieces',
   },
-};
+];
+
+function loadSeoCatalog() {
+  try {
+    const catalogPath = path.resolve(
+      process.cwd(),
+      'src',
+      'data',
+      'seoCatalog.json'
+    );
+    if (fs.existsSync(catalogPath)) {
+      const parsed = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+      if (parsed && Array.isArray(parsed.blogPosts) && Array.isArray(parsed.newsArticles)) {
+        return {
+          canonicalOrigin: parsed.canonicalOrigin || FALLBACK_ORIGIN,
+          defaultTitle: parsed.defaultTitle || FALLBACK_TITLE,
+          defaultDescription: parsed.defaultDescription || FALLBACK_DESCRIPTION,
+          defaultBanner: parsed.defaultBanner || FALLBACK_BANNER,
+          blogPosts: parsed.blogPosts,
+          newsArticles: parsed.newsArticles,
+        };
+      }
+    }
+  } catch {
+    // Fall back to embedded catalog
+  }
+  return {
+    canonicalOrigin: FALLBACK_ORIGIN,
+    defaultTitle: FALLBACK_TITLE,
+    defaultDescription: FALLBACK_DESCRIPTION,
+    defaultBanner: FALLBACK_BANNER,
+    blogPosts: FALLBACK_BLOG_POSTS,
+    newsArticles: FALLBACK_NEWS_ARTICLES,
+  };
+}
 
 function stripImageExtension(value) {
   return String(value).replace(/\.(jpe?g|png|webp|gif|avif|svg)$/i, '');
@@ -121,31 +162,26 @@ function normalizeSlugInput(rawSlug) {
   return decoded.trim().replace(/^\/+|\/+$/g, '').toLowerCase();
 }
 
-function findCatalogEntry(catalog, rawSlug) {
+function findCatalogEntry(entries, rawSlug) {
   const cleaned = normalizeSlugInput(rawSlug);
   if (!cleaned) return null;
   const withoutExt = stripImageExtension(cleaned);
   const withoutTs = stripAssetTimestamp(withoutExt);
-
-  if (Object.prototype.hasOwnProperty.call(catalog, cleaned)) {
-    return catalog[cleaned];
-  }
-  if (Object.prototype.hasOwnProperty.call(catalog, withoutExt)) {
-    return catalog[withoutExt];
-  }
-  if (Object.prototype.hasOwnProperty.call(catalog, withoutTs)) {
-    return catalog[withoutTs];
-  }
-
   const normalized = slugifyText(withoutExt);
   const normalizedNoTs = slugifyText(withoutTs);
 
-  for (const key of Object.keys(catalog)) {
-    const entry = catalog[key];
+  for (const entry of entries) {
+    const entrySlug = String(entry.slug || '').trim().toLowerCase();
+    if (entrySlug === cleaned || entrySlug === withoutExt || entrySlug === withoutTs) {
+      return entry;
+    }
+  }
+
+  for (const entry of entries) {
     const stems = extractImageStems(entry.image);
     if (
-      slugifyText(key) === normalized ||
-      slugifyText(key) === normalizedNoTs ||
+      slugifyText(entry.slug) === normalized ||
+      slugifyText(entry.slug) === normalizedNoTs ||
       slugifyText(entry.title) === normalized ||
       slugifyText(entry.title) === normalizedNoTs ||
       stems.some(
@@ -172,13 +208,13 @@ function escapeHtml(value) {
     .replace(/>/g, '&gt;');
 }
 
-function resolveSafeImageUrl(rawImg) {
-  const fallback = `${CANONICAL_ORIGIN}${DEFAULT_FLYER}`;
+function resolveSafeImageUrl(rawImg, canonicalOrigin, defaultBanner) {
+  const fallback = `${canonicalOrigin}${defaultBanner}`;
   if (!rawImg || typeof rawImg !== 'string') return fallback;
   const trimmed = rawImg.trim();
   if (!trimmed || trimmed.startsWith('data:')) return fallback;
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return `${CANONICAL_ORIGIN}${trimmed}`;
+    return `${canonicalOrigin}${trimmed}`;
   }
   try {
     const parsed = new URL(trimmed);
@@ -191,7 +227,13 @@ function resolveSafeImageUrl(rawImg) {
   return fallback;
 }
 
-function readIndexHtmlTemplate() {
+function getImageMimeType(url) {
+  if (/\.png(\?|$)/i.test(url)) return 'image/png';
+  if (/\.webp(\?|$)/i.test(url)) return 'image/webp';
+  return 'image/jpeg';
+}
+
+function readIndexHtmlTemplate(defaultTitle) {
   const distPath = path.resolve(process.cwd(), 'dist', 'index.html');
   if (fs.existsSync(distPath)) {
     return fs.readFileSync(distPath, 'utf8');
@@ -205,7 +247,7 @@ function readIndexHtmlTemplate() {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${DEFAULT_TITLE}</title>
+    <title>${escapeHtml(defaultTitle)}</title>
   </head>
   <body>
     <div id="root"></div>
@@ -228,52 +270,56 @@ function stripExistingSocialTags(html) {
  * @param {import('node:http').ServerResponse} res
  */
 export default function handler(req, res) {
-  const parsedUrl = new URL(req.url || '/', CANONICAL_ORIGIN);
+  const catalogData = loadSeoCatalog();
+  const canonicalOrigin = catalogData.canonicalOrigin;
+  const parsedUrl = new URL(req.url || '/', canonicalOrigin);
   const type = parsedUrl.searchParams.get('type') === 'news' ? 'news' : 'blog';
   const rawSlug = parsedUrl.searchParams.get('slug') || '';
 
-  const catalog = type === 'news' ? NEWS_CATALOG : BLOG_CATALOG;
-  const matched = rawSlug ? findCatalogEntry(catalog, rawSlug) : null;
-
-  const queryTitle = (parsedUrl.searchParams.get('t') || '').trim().slice(0, 140);
-  const queryDesc = (parsedUrl.searchParams.get('d') || '').trim().slice(0, 220);
-  const queryImg = (parsedUrl.searchParams.get('img') || '').trim();
+  const entries =
+    type === 'news' ? catalogData.newsArticles : catalogData.blogPosts;
+  const matched = rawSlug ? findCatalogEntry(entries, rawSlug) : null;
 
   const resolvedSlug = matched
     ? matched.slug
     : slugifyText(normalizeSlugInput(rawSlug));
 
-  const title = matched
-    ? matched.title
-    : queryTitle
-      ? `${queryTitle} — The Reform Alliance Blog`
-      : DEFAULT_TITLE;
+  const title = matched ? matched.title : catalogData.defaultTitle;
   const description = matched
     ? matched.description
-    : queryDesc || DEFAULT_DESCRIPTION;
-  const imageUrl = resolveSafeImageUrl(matched ? matched.image : queryImg);
+    : catalogData.defaultDescription;
+  const imageUrl = resolveSafeImageUrl(
+    matched ? matched.image : '',
+    canonicalOrigin,
+    catalogData.defaultBanner
+  );
+  const imageAlt = matched?.imageAlt || title;
+  const imageMime = getImageMimeType(imageUrl);
   const canonicalPath = resolvedSlug
     ? `/${type === 'news' ? 'news' : 'blog'}/${resolvedSlug}`
     : '/';
-  const canonicalUrl = `${CANONICAL_ORIGIN}${canonicalPath}`;
+  const canonicalUrl = `${canonicalOrigin}${canonicalPath}`;
 
   const headTags = [
     `<title>${escapeHtml(title)}</title>`,
     `<meta name="description" content="${escapeHtml(description)}" />`,
     `<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />`,
-    `<meta property="og:type" content="${matched || queryTitle ? 'article' : 'website'}" />`,
+    `<meta property="og:type" content="${matched ? 'article' : 'website'}" />`,
     `<meta property="og:site_name" content="The Reform Alliance" />`,
-    `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
     `<meta property="og:title" content="${escapeHtml(title)}" />`,
     `<meta property="og:description" content="${escapeHtml(description)}" />`,
     `<meta property="og:image" content="${escapeHtml(imageUrl)}" />`,
     `<meta property="og:image:secure_url" content="${escapeHtml(imageUrl)}" />`,
-    `<meta property="og:image:alt" content="${escapeHtml(title)}" />`,
+    `<meta property="og:image:type" content="${imageMime}" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta property="og:image:alt" content="${escapeHtml(imageAlt)}" />`,
+    `<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(description)}" />`,
     `<meta name="twitter:image" content="${escapeHtml(imageUrl)}" />`,
-    `<meta name="twitter:image:alt" content="${escapeHtml(title)}" />`,
+    `<meta name="twitter:image:alt" content="${escapeHtml(imageAlt)}" />`,
     matched?.publishDate
       ? `<meta property="article:published_time" content="${escapeHtml(matched.publishDate)}" />`
       : '',
@@ -287,14 +333,21 @@ export default function handler(req, res) {
     .filter(Boolean)
     .join('\n    ');
 
-  const template = stripExistingSocialTags(readIndexHtmlTemplate());
-  const finalHtml = template.replace('</head>', `    ${headTags}\n  </head>`);
+  const template = stripExistingSocialTags(
+    readIndexHtmlTemplate(catalogData.defaultTitle)
+  );
+  const finalHtml = /<meta[^>]+name=["']viewport["'][^>]*>/i.test(template)
+    ? template.replace(
+        /(<meta[^>]+name=["']viewport["'][^>]*>)/i,
+        `$1\n    ${headTags}`
+      )
+    : template.replace('</head>', `    ${headTags}\n  </head>`);
 
   res.statusCode = 200;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader(
     'Cache-Control',
-    'public, s-maxage=300, stale-while-revalidate=600'
+    'public, max-age=0, s-maxage=300, stale-while-revalidate=600'
   );
   res.end(finalHtml);
 }
