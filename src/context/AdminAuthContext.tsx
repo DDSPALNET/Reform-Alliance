@@ -5,11 +5,14 @@ import React, {
   useState,
 } from 'react';
 
-const ADMIN_CREDENTIAL_KEY = 'tra_admin_credential_v1';
+const ADMIN_CREDENTIAL_KEY = 'tra_admin_credential_v2';
+const LEGACY_ADMIN_CREDENTIAL_KEYS = ['tra_admin_credential_v1'] as const;
+const PBKDF2_ITERATIONS = 100_000;
 
 interface StoredCredential {
   salt: string;
   hash: string;
+  algo?: 'pbkdf2-sha256' | 'sha256';
 }
 
 export interface DeveloperPasswordUpdateInput {
@@ -29,6 +32,17 @@ interface AdminAuthContextValue {
 
 const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 
+function clearLegacyAdminCredentials(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    LEGACY_ADMIN_CREDENTIAL_KEYS.forEach((legacyKey) => {
+      window.localStorage.removeItem(legacyKey);
+    });
+  } catch {
+    // Ignore storage removal errors
+  }
+}
+
 function readStoredCredential(): StoredCredential | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -36,7 +50,11 @@ function readStoredCredential(): StoredCredential | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<StoredCredential>;
     if (typeof parsed.salt === 'string' && typeof parsed.hash === 'string') {
-      return { salt: parsed.salt, hash: parsed.hash };
+      return {
+        salt: parsed.salt,
+        hash: parsed.hash,
+        algo: parsed.algo === 'pbkdf2-sha256' ? 'pbkdf2-sha256' : 'sha256',
+      };
     }
     return null;
   } catch {
@@ -56,25 +74,82 @@ function generateSaltHex(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.length % 2 === 0 ? hex : `0${hex}`;
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16) || 0;
+  }
+  return bytes;
+}
+
+function timingSafeEqualString(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 async function hashPasswordWithSalt(
   password: string,
-  salt: string
-): Promise<string> {
-  const input = `${salt}:${password}`;
+  salt: string,
+  algo: 'pbkdf2-sha256' | 'sha256' = 'pbkdf2-sha256'
+): Promise<{ hash: string; algo: 'pbkdf2-sha256' | 'sha256' }> {
   if (typeof window !== 'undefined' && window.crypto?.subtle) {
-    const encoded = new TextEncoder().encode(input);
-    const digest = await window.crypto.subtle.digest('SHA-256', encoded);
-    return Array.from(new Uint8Array(digest), (b) =>
-      b.toString(16).padStart(2, '0')
-    ).join('');
+    const encoder = new TextEncoder();
+    if (algo === 'pbkdf2-sha256') {
+      try {
+        const keyMaterial = await window.crypto.subtle.importKey(
+          'raw',
+          encoder.encode(password),
+          { name: 'PBKDF2' },
+          false,
+          ['deriveBits']
+        );
+        const saltBytes = hexToBytes(salt);
+        const derivedBits = await window.crypto.subtle.deriveBits(
+          {
+            name: 'PBKDF2',
+            salt: saltBytes as BufferSource,
+            iterations: PBKDF2_ITERATIONS,
+            hash: 'SHA-256',
+          },
+          keyMaterial,
+          256
+        );
+        return {
+          algo: 'pbkdf2-sha256',
+          hash: Array.from(new Uint8Array(derivedBits), (b) =>
+            b.toString(16).padStart(2, '0')
+          ).join(''),
+        };
+      } catch {
+        // Fall through to SHA-256 if PBKDF2 is unavailable
+      }
+    }
+
+    const digest = await window.crypto.subtle.digest(
+      'SHA-256',
+      encoder.encode(`${salt}:${password}`)
+    );
+    return {
+      algo: 'sha256',
+      hash: Array.from(new Uint8Array(digest), (b) =>
+        b.toString(16).padStart(2, '0')
+      ).join(''),
+    };
   }
+
   // Deterministic fallback if SubtleCrypto is unavailable in a non-HTTPS context
+  const input = `${salt}:${password}`;
   let hash = 2166136261;
   for (let i = 0; i < input.length; i += 1) {
     hash ^= input.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  return (hash >>> 0).toString(16);
+  return { algo: 'sha256', hash: (hash >>> 0).toString(16) };
 }
 
 /**
@@ -100,11 +175,12 @@ export async function developerUpdateAdminPassword(
     return { ok: false, error: 'No stored credential found.' };
   }
 
-  const currentHash = await hashPasswordWithSalt(
+  const { hash: currentHash } = await hashPasswordWithSalt(
     params.currentPassword,
-    stored.salt
+    stored.salt,
+    stored.algo
   );
-  if (currentHash !== stored.hash) {
+  if (!timingSafeEqualString(currentHash, stored.hash)) {
     return { ok: false, error: 'Current password is incorrect.' };
   }
 
@@ -116,11 +192,19 @@ export async function developerUpdateAdminPassword(
   }
 
   const nextSalt = generateSaltHex();
-  const nextHash = await hashPasswordWithSalt(params.newPassword, nextSalt);
+  const nextDerived = await hashPasswordWithSalt(
+    params.newPassword,
+    nextSalt,
+    'pbkdf2-sha256'
+  );
   try {
     window.localStorage.setItem(
       ADMIN_CREDENTIAL_KEY,
-      JSON.stringify({ salt: nextSalt, hash: nextHash })
+      JSON.stringify({
+        salt: nextSalt,
+        hash: nextDerived.hash,
+        algo: nextDerived.algo,
+      })
     );
   } catch {
     return { ok: false, error: 'Unable to update saved password.' };
@@ -131,9 +215,10 @@ export async function developerUpdateAdminPassword(
 export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [needsSetup, setNeedsSetup] = useState<boolean>(
-    () => !readStoredCredential()
-  );
+  const [needsSetup, setNeedsSetup] = useState<boolean>(() => {
+    clearLegacyAdminCredentials();
+    return !readStoredCredential();
+  });
   // Session state lives strictly in React memory
   const [authenticated, setAuthenticated] = useState<boolean>(false);
 
@@ -153,11 +238,11 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     const salt = generateSaltHex();
-    const hash = await hashPasswordWithSalt(password, salt);
+    const derived = await hashPasswordWithSalt(password, salt, 'pbkdf2-sha256');
     try {
       window.localStorage.setItem(
         ADMIN_CREDENTIAL_KEY,
-        JSON.stringify({ salt, hash })
+        JSON.stringify({ salt, hash: derived.hash, algo: derived.algo })
       );
     } catch {
       return {
@@ -181,8 +266,12 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({
       };
     }
 
-    const candidateHash = await hashPasswordWithSalt(password, stored.salt);
-    if (candidateHash !== stored.hash) {
+    const { hash: candidateHash } = await hashPasswordWithSalt(
+      password,
+      stored.salt,
+      stored.algo
+    );
+    if (!timingSafeEqualString(candidateHash, stored.hash)) {
       return {
         ok: false,
         error: 'Incorrect administrator password.',

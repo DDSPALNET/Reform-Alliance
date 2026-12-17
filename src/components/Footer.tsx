@@ -149,19 +149,21 @@ export const Footer: React.FC = () => {
               Connect
             </h3>
             <ul className="space-y-2.5 text-sm text-neutral-300">
-              {SITE_CONFIG.socialChannels.map((channel) => (
-                <li key={channel.id}>
-                  <a
-                    href={channel.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 hover:text-[#CAA446] transition-colors"
-                  >
-                    <span>{channel.platform}</span>
-                    <ArrowUpRight className="w-3.5 h-3.5" />
-                  </a>
-                </li>
-              ))}
+              {SITE_CONFIG.socialChannels
+                .filter((channel) => channel.id !== 'instagram')
+                .map((channel) => (
+                  <li key={channel.id}>
+                    <a
+                      href={channel.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 hover:text-[#CAA446] transition-colors"
+                    >
+                      <span>{channel.platform}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </a>
+                  </li>
+                ))}
             </ul>
 
             <div className="pt-3 border-t border-slate-700/70 space-y-2 text-xs text-neutral-400">
