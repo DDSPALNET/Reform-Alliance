@@ -40,13 +40,30 @@ export const MediaImage: React.FC<MediaImageProps> = ({
   fallbackTitle,
   loading = 'lazy',
 }) => {
+  const [resolvedSrc, setResolvedSrc] = useState(src);
   const [hasError, setHasError] = useState(false);
 
   useEffect(() => {
+    setResolvedSrc(src);
     setHasError(false);
   }, [src]);
 
-  if (!src || hasError) {
+  const handleImageError = () => {
+    if (resolvedSrc.startsWith('https://reformalliance.ng/')) {
+      try {
+        const localPath = new URL(resolvedSrc).pathname;
+        if (localPath && localPath !== resolvedSrc) {
+          setResolvedSrc(localPath);
+          return;
+        }
+      } catch {
+        // Fall through to fallback UI
+      }
+    }
+    setHasError(true);
+  };
+
+  if (!resolvedSrc || hasError) {
     return (
       <div
         role="img"
@@ -65,11 +82,11 @@ export const MediaImage: React.FC<MediaImageProps> = ({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       loading={loading}
       referrerPolicy="no-referrer"
-      onError={() => setHasError(true)}
+      onError={handleImageError}
       className={className}
     />
   );

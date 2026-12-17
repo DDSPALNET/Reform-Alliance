@@ -13,33 +13,42 @@ const FALLBACK_BLOG_POSTS = [
     title: 'Why Civic Discipline Must Precede National Renewal — The Reform Alliance Blog',
     description:
       'Lasting national development does not start inside distant chambers; it begins with how ordinary citizens uphold standards in their neighbourhoods, schools, and local institutions.',
-    image: '/src/assets/images/hero_civic_leaders_1796129908798.jpg',
+    image:
+      'https://reformalliance.ng/images/blog/why-civic-discipline-must-precede-national-renewal.jpg',
     imageAlt: 'Nigerian civic leaders collaborating during a movement strategy briefing',
     author: 'The Reform Alliance Editorial',
     publishDate: '2026-04-12',
     category: 'Civic Leadership',
+    legacyImageStems: ['hero_civic_leaders_1796129908798', 'hero_civic_leaders'],
   },
   {
     slug: 'field-notes-kwara-goldmines-and-inclusive-local-growth',
     title: 'Field Notes: Kwara Goldmines & Inclusive Local Growth — The Reform Alliance Blog',
     description:
       'State-level wealth creation requires looking closely at under-mapped economic assets, artisan livelihoods, and transparent environmental stewardship.',
-    image: '/src/assets/images/news_kwara_governance_1796129910256.jpg',
+    image:
+      'https://reformalliance.ng/images/blog/field-notes-kwara-goldmines-and-inclusive-local-growth.jpg',
     imageAlt: 'Policy researchers reviewing Kwara state development maps and briefs',
     author: 'Research & Policy Desk',
     publishDate: '2026-04-02',
     category: 'Governance & Policy',
+    legacyImageStems: ['news_kwara_governance_1796129910256', 'news_kwara_governance'],
   },
   {
     slug: 'building-clean-and-safe-wards-through-citizen-service',
     title: 'Building Clean and Safe Wards Through Citizen Service — The Reform Alliance Blog',
     description:
       'Every monthly Community Service Day reminds us that citizenship carries active responsibility across wards and local communities.',
-    image: '/src/assets/images/pillar_community_outreach_1796129910123.jpg',
+    image:
+      'https://reformalliance.ng/images/blog/building-clean-and-safe-wards-through-citizen-service.jpg',
     imageAlt: 'Volunteers conducting neighbourhood environmental and community outreach',
     author: 'Community Service Directorate',
     publishDate: '2026-03-21',
     category: 'Community Impact',
+    legacyImageStems: [
+      'pillar_community_outreach_1796129910123',
+      'pillar_community_outreach',
+    ],
   },
 ];
 
@@ -49,44 +58,55 @@ const FALLBACK_NEWS_ARTICLES = [
     title: 'Reform Begins With Us: Advancing Disciplined Citizenship Across Nigeria — The Reform Alliance',
     description:
       'The Reform Alliance outlines its non-partisan framework for civic education, ethical leadership formation, and grassroots community service across Nigeria.',
-    image: '/src/assets/images/hero_civic_leaders_1796129908798.jpg',
+    image:
+      'https://reformalliance.ng/images/blog/why-civic-discipline-must-precede-national-renewal.jpg',
     imageAlt: 'Nigerian civic leaders collaborating during a movement strategy briefing',
     author: 'Central Secretariat',
     publishDate: 'April 2026',
     category: 'Press Releases',
+    legacyImageStems: ['hero_civic_leaders_1796129908798', 'hero_civic_leaders'],
   },
   {
     slug: 'kwara-goldmines-thesis-unlocking-accountable-local-wealth',
     title: 'The Kwara Goldmines Thesis: Unlocking Accountable Local Wealth — The Reform Alliance',
     description:
       'An introduction to our flagship sub-national research initiative examining mineral governance, agricultural corridors, and transparent local development.',
-    image: '/src/assets/images/news_kwara_governance_1796129910256.jpg',
+    image:
+      'https://reformalliance.ng/images/blog/field-notes-kwara-goldmines-and-inclusive-local-growth.jpg',
     imageAlt: 'Policy researchers reviewing Kwara state development maps and briefs',
     author: 'Policy & Research Directorate',
     publishDate: 'March 2026',
     category: 'Policy Insights',
+    legacyImageStems: ['news_kwara_governance_1796129910256', 'news_kwara_governance'],
   },
   {
     slug: 'women-and-youth-at-the-centre-of-community-renewal',
     title: 'Women and Youth at the Centre of Community Renewal — The Reform Alliance',
     description:
       'Highlights from our regional empowerment workshops equipping emerging leaders with practical civic, project, and enterprise skills.',
-    image: '/src/assets/images/pillar_empowerment_workshop_1796129909479.jpg',
+    image:
+      'https://reformalliance.ng/images/blog/women-and-youth-at-the-centre-of-community-renewal.jpg',
     imageAlt: 'Diverse Nigerian women and youth engaged in an empowerment workshop',
     author: 'Youth & Women Inclusion Directorate',
     publishDate: 'March 2026',
     category: 'Event Reports',
+    legacyImageStems: [
+      'pillar_empowerment_workshop_1796129909479',
+      'pillar_empowerment_workshop',
+    ],
   },
   {
     slug: 'why-fact-verification-is-a-patriotic-duty',
     title: 'Why Fact Verification Is a Patriotic Civic Duty — The Reform Alliance',
     description:
       'In an era of rapid rumour and polarisation, disciplined citizens strengthen national unity by refusing to amplify unverified claims.',
-    image: '/src/assets/images/news_civic_engagement_1796129909518.jpg',
+    image:
+      'https://reformalliance.ng/images/blog/why-fact-verification-is-a-patriotic-duty.jpg',
     imageAlt: 'Citizens discussing verified civic information outdoors',
     author: 'The Reform Alliance Editorial',
     publishDate: 'February 2026',
     category: 'Opinion Pieces',
+    legacyImageStems: ['news_civic_engagement_1796129909518', 'news_civic_engagement'],
   },
 ];
 
@@ -100,7 +120,11 @@ function loadSeoCatalog() {
     );
     if (fs.existsSync(catalogPath)) {
       const parsed = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
-      if (parsed && Array.isArray(parsed.blogPosts) && Array.isArray(parsed.newsArticles)) {
+      if (
+        parsed &&
+        Array.isArray(parsed.blogPosts) &&
+        Array.isArray(parsed.newsArticles)
+      ) {
         return {
           canonicalOrigin: parsed.canonicalOrigin || FALLBACK_ORIGIN,
           defaultTitle: parsed.defaultTitle || FALLBACK_TITLE,
@@ -132,14 +156,22 @@ function stripAssetTimestamp(value) {
   return String(value).replace(/[_-]\d{10,}$/, '');
 }
 
-function extractImageStems(imageUrl) {
+function extractImageStems(imageUrl, legacyStems = []) {
   const clean = String(imageUrl || '').trim().split('?')[0].split('#')[0];
   const file = clean.split('/').pop() || '';
-  if (!file || file.startsWith('data:')) return [];
-  const lower = file.toLowerCase();
-  const noExt = stripImageExtension(lower);
-  const noTs = stripAssetTimestamp(noExt);
-  return [lower, noExt, noTs].filter(Boolean);
+  const stems = [];
+  if (file && !file.startsWith('data:')) {
+    const lower = file.toLowerCase();
+    const noExt = stripImageExtension(lower);
+    const noTs = stripAssetTimestamp(noExt);
+    stems.push(lower, noExt, noTs);
+  }
+  if (Array.isArray(legacyStems)) {
+    for (const s of legacyStems) {
+      if (s) stems.push(String(s).toLowerCase());
+    }
+  }
+  return Array.from(new Set(stems.filter(Boolean)));
 }
 
 function slugifyText(value) {
@@ -178,7 +210,7 @@ function findCatalogEntry(entries, rawSlug) {
   }
 
   for (const entry of entries) {
-    const stems = extractImageStems(entry.image);
+    const stems = extractImageStems(entry.image, entry.legacyImageStems);
     if (
       slugifyText(entry.slug) === normalized ||
       slugifyText(entry.slug) === normalizedNoTs ||

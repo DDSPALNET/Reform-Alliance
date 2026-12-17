@@ -99,7 +99,11 @@ export default defineConfig(() => {
               throw new Error(`Invalid SEO catalog slug: ${entry.slug}`);
             }
 
-            const relImage = resolvePosterPath(entry.image);
+            const rawImage = resolvePosterPath(entry.image);
+            const relImage = rawImage.startsWith(catalog.canonicalOrigin + '/')
+              ? rawImage.slice(catalog.canonicalOrigin.length)
+              : rawImage;
+
             if (relImage.startsWith('/') && !relImage.startsWith('//')) {
               const diskImage = path.resolve(distDir, relImage.slice(1));
               if (!diskImage.startsWith(distDir + path.sep)) {
@@ -120,7 +124,7 @@ export default defineConfig(() => {
 
             const absoluteImage = relImage.startsWith('/')
               ? `${catalog.canonicalOrigin}${relImage}`
-              : relImage;
+              : rawImage;
             const canonicalUrl = `${catalog.canonicalOrigin}/${routePrefix}/${entry.slug}`;
             const altText = entry.imageAlt || entry.title;
             const imageMime = getImageMimeType(absoluteImage);

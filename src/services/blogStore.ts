@@ -112,6 +112,21 @@ function sortPosts(posts: BlogPost[]): BlogPost[] {
   });
 }
 
+function upgradeSeededPostImages(posts: BlogPost[]): BlogPost[] {
+  const seedById = new Map(SEED_BLOG_POSTS.map((p) => [p.id, p]));
+  return posts.map((post) => {
+    const seed = seedById.get(post.id);
+    if (
+      seed &&
+      post.featuredImageUrl.startsWith('/src/assets/') &&
+      post.updatedAt === seed.updatedAt
+    ) {
+      return { ...post, featuredImageUrl: seed.featuredImageUrl };
+    }
+    return post;
+  });
+}
+
 function readStoredPosts(): BlogPost[] {
   if (typeof window === 'undefined') {
     return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
@@ -127,7 +142,9 @@ function readStoredPosts(): BlogPost[] {
     if (!Array.isArray(parsed)) {
       return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
     }
-    return sortPosts(ensureUniqueSlugs(parsed as BlogPost[]));
+    return sortPosts(
+      ensureUniqueSlugs(upgradeSeededPostImages(parsed as BlogPost[]))
+    );
   } catch {
     return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
   }

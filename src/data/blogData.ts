@@ -1,5 +1,4 @@
 import { BlogPost } from '../types/blog';
-import { MEDIA_ASSETS } from './content';
 
 export const DEFAULT_BLOG_CATEGORIES = [
   'Civic Leadership',
@@ -16,7 +15,8 @@ export const SEED_BLOG_POSTS: BlogPost[] = [
     title: 'Why Civic Discipline Must Precede National Renewal',
     publishDate: '2026-04-12',
     category: 'Civic Leadership',
-    featuredImageUrl: MEDIA_ASSETS.heroCivicLeaders,
+    featuredImageUrl:
+      'https://reformalliance.ng/images/blog/why-civic-discipline-must-precede-national-renewal.jpg',
     author: 'The Reform Alliance Editorial',
     updatedAt: '2026-04-12T09:00:00.000Z',
     contentBody:
@@ -28,7 +28,8 @@ export const SEED_BLOG_POSTS: BlogPost[] = [
     title: 'Field Notes: Kwara Goldmines & Inclusive Local Growth',
     publishDate: '2026-04-02',
     category: 'Governance & Policy',
-    featuredImageUrl: MEDIA_ASSETS.newsKwaraGovernance,
+    featuredImageUrl:
+      'https://reformalliance.ng/images/blog/field-notes-kwara-goldmines-and-inclusive-local-growth.jpg',
     author: 'Research & Policy Desk',
     updatedAt: '2026-04-02T10:30:00.000Z',
     contentBody:
@@ -40,7 +41,8 @@ export const SEED_BLOG_POSTS: BlogPost[] = [
     title: 'Building Clean and Safe Wards Through Citizen Service',
     publishDate: '2026-03-21',
     category: 'Community Impact',
-    featuredImageUrl: MEDIA_ASSETS.communityOutreach,
+    featuredImageUrl:
+      'https://reformalliance.ng/images/blog/building-clean-and-safe-wards-through-citizen-service.jpg',
     author: 'Community Service Directorate',
     updatedAt: '2026-03-21T08:15:00.000Z',
     contentBody:

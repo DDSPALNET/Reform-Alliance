@@ -7,7 +7,6 @@ import {
   Upload,
   CheckCircle2,
 } from 'lucide-react';
-import { MEDIA_ASSETS } from '../data/content';
 import {
   DEFAULT_BLOG_CATEGORIES,
   createBlogPost,
@@ -25,12 +24,30 @@ interface BlogEditorModalProps {
 }
 
 const QUICK_IMAGE_OPTIONS = [
-  { label: 'Civic Leaders', url: MEDIA_ASSETS.heroCivicLeaders },
-  { label: 'Civic Dialogue', url: MEDIA_ASSETS.aboutDialogue },
-  { label: 'Community Outreach', url: MEDIA_ASSETS.communityOutreach },
-  { label: 'Empowerment Workshop', url: MEDIA_ASSETS.empowermentWorkshop },
-  { label: 'Civic Plaza', url: MEDIA_ASSETS.newsCivicEngagement },
-  { label: 'Policy Research', url: MEDIA_ASSETS.newsKwaraGovernance },
+  {
+    label: 'Civic Leaders',
+    url: 'https://reformalliance.ng/images/blog/why-civic-discipline-must-precede-national-renewal.jpg',
+  },
+  {
+    label: 'Civic Dialogue',
+    url: 'https://reformalliance.ng/images/blog/community-dialogue-forum.jpg',
+  },
+  {
+    label: 'Community Outreach',
+    url: 'https://reformalliance.ng/images/blog/building-clean-and-safe-wards-through-citizen-service.jpg',
+  },
+  {
+    label: 'Empowerment Workshop',
+    url: 'https://reformalliance.ng/images/blog/women-and-youth-at-the-centre-of-community-renewal.jpg',
+  },
+  {
+    label: 'Civic Plaza',
+    url: 'https://reformalliance.ng/images/blog/why-fact-verification-is-a-patriotic-duty.jpg',
+  },
+  {
+    label: 'Policy Research',
+    url: 'https://reformalliance.ng/images/blog/field-notes-kwara-goldmines-and-inclusive-local-growth.jpg',
+  },
 ];
 
 const ALLOWED_IMAGE_TYPES = new Set([

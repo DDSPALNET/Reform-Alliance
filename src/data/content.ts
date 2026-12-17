@@ -653,7 +653,8 @@ export const NEWS_ARTICLES: ArticleRecord[] = [
     featured: true,
     excerpt:
       'The Reform Alliance outlines its non-partisan framework for civic education, ethical leadership formation, and grassroots community service across Nigeria.',
-    image: MEDIA_ASSETS.heroCivicLeaders,
+    image:
+      'https://reformalliance.ng/images/blog/why-civic-discipline-must-precede-national-renewal.jpg',
     imageAlt:
       'Nigerian civic leaders collaborating during a movement strategy briefing',
     author: 'Central Secretariat',
@@ -673,7 +674,8 @@ export const NEWS_ARTICLES: ArticleRecord[] = [
     readTime: '6 min read',
     excerpt:
       'An introduction to our flagship sub-national research initiative examining mineral governance, agricultural corridors, and transparent local development.',
-    image: MEDIA_ASSETS.newsKwaraGovernance,
+    image:
+      'https://reformalliance.ng/images/blog/field-notes-kwara-goldmines-and-inclusive-local-growth.jpg',
     imageAlt:
       'Policy researchers reviewing Kwara state development maps and briefs',
     author: 'Policy & Research Directorate',
@@ -704,7 +706,8 @@ export const NEWS_ARTICLES: ArticleRecord[] = [
     readTime: '4 min read',
     excerpt:
       'Highlights from our regional empowerment workshops equipping emerging leaders with practical civic, project, and enterprise skills.',
-    image: MEDIA_ASSETS.empowermentWorkshop,
+    image:
+      'https://reformalliance.ng/images/blog/women-and-youth-at-the-centre-of-community-renewal.jpg',
     imageAlt:
       'Diverse Nigerian women and youth engaged in an empowerment workshop',
     author: 'Youth & Women Inclusion Directorate',
@@ -723,7 +726,8 @@ export const NEWS_ARTICLES: ArticleRecord[] = [
     readTime: '3 min read',
     excerpt:
       'In an era of rapid rumour and polarisation, disciplined citizens strengthen national unity by refusing to amplify unverified claims.',
-    image: MEDIA_ASSETS.newsCivicEngagement,
+    image:
+      'https://reformalliance.ng/images/blog/why-fact-verification-is-a-patriotic-duty.jpg',
     imageAlt: 'Citizens discussing verified civic information outdoors',
     author: 'The Reform Alliance Editorial',
     authorRole: 'Civic Culture Series',
