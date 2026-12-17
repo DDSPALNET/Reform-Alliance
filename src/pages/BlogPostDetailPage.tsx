@@ -49,7 +49,7 @@ export const BlogPostDetailPage: React.FC = () => {
       <section className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-6">
         <div className="h-8 w-40 bg-[#F5F7FA] rounded animate-pulse" />
         <div className="h-12 w-3/4 bg-[#F5F7FA] rounded animate-pulse" />
-        <div className="aspect-[16/9] bg-[#F5F7FA] rounded-lg animate-pulse" />
+        <div className="aspect-[4/3] bg-[#F5F7FA] rounded-lg animate-pulse" />
       </section>
     );
   }
@@ -237,13 +237,13 @@ export const BlogPostDetailPage: React.FC = () => {
 
           {post.featuredImageUrl && (
             <figure className="space-y-2.5">
-              <div className="aspect-[16/9] rounded-lg overflow-hidden border border-neutral-200 bg-[#F5F7FA]">
+              <div className="aspect-[4/3] w-full rounded-lg overflow-hidden border border-neutral-200 bg-[#F5F7FA]">
                 <MediaImage
                   src={post.featuredImageUrl}
                   alt={post.title}
                   fallbackTitle={post.title}
                   loading="eager"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain"
                 />
               </div>
             </figure>

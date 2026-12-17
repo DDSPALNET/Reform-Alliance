@@ -1,15 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 function loadFirebaseConfig() {
   let fileConfig = {};
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      fileConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+  const candidates = [
+    fileURLToPath(new URL('../firebase-applet-config.json', import.meta.url)),
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+  ];
+  for (const configPath of candidates) {
+    try {
+      if (fs.existsSync(configPath)) {
+        fileConfig = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+        break;
+      }
+    } catch {
+      // Try next candidate
     }
-  } catch {
-    // Ignore read errors
   }
 
   const projectId =
@@ -129,6 +136,10 @@ export default async function handler(req, res) {
     res.setHeader('Content-Length', String(buffer.length));
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('Access-Control-Allow-Origin', '*');
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
     res.end(buffer);
   } catch {
     res.statusCode = 500;

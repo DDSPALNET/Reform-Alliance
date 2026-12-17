@@ -2,13 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "outputDirectory": "dist",
-  "trailingSlash": false,
   "functions": {
     "api/og.js": {
-      "includeFiles": "{dist/index.html,src/data/seoCatalog.json,firebase-applet-config.json}"
-    },
-    "api/blog-image.js": {
-      "includeFiles": "firebase-applet-config.json"
+      "includeFiles": "dist/index.html"
     }
   },
   "headers": [
