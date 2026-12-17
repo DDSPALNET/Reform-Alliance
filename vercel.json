@@ -2,7 +2,20 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "outputDirectory": "dist",
+  "functions": {
+    "api/og.js": {
+      "includeFiles": "dist/index.html"
+    }
+  },
   "rewrites": [
+    {
+      "source": "/blog/:slug",
+      "destination": "/api/og?type=blog&slug=:slug"
+    },
+    {
+      "source": "/news/:slug",
+      "destination": "/api/og?type=news&slug=:slug"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"

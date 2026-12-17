@@ -9,6 +9,19 @@ import {
   getBlogExcerpt,
   useBlogPosts,
 } from '../services/blogStore';
+import { SEED_BLOG_POSTS } from '../data/blogData';
+
+function isShareableFlyerUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 export const BlogPostDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -57,11 +70,37 @@ export const BlogPostDetailPage: React.FC = () => {
     .map((p) => p.trim())
     .filter(Boolean);
 
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const excerpt = getBlogExcerpt(post.contentBody, 155);
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://thereformalliance.org';
+  const basePostUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : `https://thereformalliance.org/blog/${post.slug}`;
+
+  const isSeededPost = SEED_BLOG_POSTS.some((s) => s.slug === post.slug);
+  let shareUrl = basePostUrl;
+  if (!isSeededPost) {
+    const shareParams = new URLSearchParams();
+    shareParams.set('t', post.title.slice(0, 120));
+    shareParams.set('d', excerpt.slice(0, 160));
+    if (isShareableFlyerUrl(post.featuredImageUrl)) {
+      shareParams.set('img', post.featuredImageUrl.trim());
+    }
+    shareUrl = `${basePostUrl}?${shareParams.toString()}`;
+  }
+
+  const absoluteFlyerUrl = isShareableFlyerUrl(post.featuredImageUrl)
+    ? post.featuredImageUrl.trim().startsWith('/')
+      ? `${origin}${post.featuredImageUrl.trim()}`
+      : post.featuredImageUrl.trim()
+    : `${origin}/assets/aistudio/1796760639046_61dbdee1.jpg`;
 
   const handleCopyUrl = async () => {
     try {
-      await navigator.clipboard.writeText(currentUrl);
+      await navigator.clipboard.writeText(shareUrl);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
     } catch {
@@ -73,7 +112,32 @@ export const BlogPostDetailPage: React.FC = () => {
     <>
       <SEOHead
         title={`${post.title} — The Reform Alliance Blog`}
-        description={getBlogExcerpt(post.contentBody, 155)}
+        description={excerpt}
+        image={post.featuredImageUrl}
+        imageAlt={post.title}
+        url={basePostUrl}
+        type="article"
+        publishedTime={post.publishDate}
+        author={post.author}
+        section={post.category}
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: post.title,
+          description: excerpt,
+          image: [absoluteFlyerUrl],
+          datePublished: post.publishDate,
+          dateModified: post.updatedAt || post.publishDate,
+          author: {
+            '@type': 'Organization',
+            name: post.author || 'The Reform Alliance',
+          },
+          publisher: {
+            '@type': 'Organization',
+            name: 'The Reform Alliance',
+          },
+          mainEntityOfPage: basePostUrl,
+        }}
       />
 
       <article className="bg-white py-10 sm:py-16 border-b border-neutral-200">
@@ -117,9 +181,29 @@ export const BlogPostDetailPage: React.FC = () => {
                   <span>Share:</span>
                 </span>
                 <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    `${post.title} — ${shareUrl}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-neutral-200 rounded hover:border-[#0E2B48]"
+                >
+                  WhatsApp
+                </a>
+                <a
+                  href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+                    shareUrl
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-neutral-200 rounded hover:border-[#0E2B48]"
+                >
+                  Facebook
+                </a>
+                <a
                   href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
                     post.title
-                  )}&url=${encodeURIComponent(currentUrl)}`}
+                  )}&url=${encodeURIComponent(shareUrl)}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-neutral-200 rounded hover:border-[#0E2B48]"
@@ -127,14 +211,14 @@ export const BlogPostDetailPage: React.FC = () => {
                   X
                 </a>
                 <a
-                  href={`https://wa.me/?text=${encodeURIComponent(
-                    `${post.title} — ${currentUrl}`
+                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
+                    shareUrl
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-neutral-200 rounded hover:border-[#0E2B48]"
                 >
-                  WhatsApp
+                  LinkedIn
                 </a>
                 <button
                   type="button"

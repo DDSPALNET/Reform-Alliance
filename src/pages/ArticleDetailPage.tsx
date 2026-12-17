@@ -36,7 +36,17 @@ export const ArticleDetailPage: React.FC = () => {
   }
 
   const relatedArticles = NEWS_ARTICLES.filter((a) => a.slug !== article.slug);
-  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://thereformalliance.org';
+  const currentUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}`
+      : `https://thereformalliance.org/news/${article.slug}`;
+  const absoluteFlyerUrl = article.image.startsWith('/')
+    ? `${origin}${article.image}`
+    : article.image;
 
   const handleCopyUrl = async () => {
     try {
@@ -53,6 +63,30 @@ export const ArticleDetailPage: React.FC = () => {
       <SEOHead
         title={`${article.title} — The Reform Alliance`}
         description={article.excerpt}
+        image={article.image}
+        imageAlt={article.imageAlt || article.title}
+        url={currentUrl}
+        type="article"
+        publishedTime={article.publishedDate}
+        author={article.author}
+        section={article.category}
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@type': 'NewsArticle',
+          headline: article.title,
+          description: article.excerpt,
+          image: [absoluteFlyerUrl],
+          datePublished: article.publishedDate,
+          author: {
+            '@type': 'Organization',
+            name: article.author || 'The Reform Alliance',
+          },
+          publisher: {
+            '@type': 'Organization',
+            name: 'The Reform Alliance',
+          },
+          mainEntityOfPage: currentUrl,
+        }}
       />
 
       <article className="bg-white py-10 sm:py-16 border-b border-neutral-200">
@@ -93,6 +127,26 @@ export const ArticleDetailPage: React.FC = () => {
                   <span>Share:</span>
                 </span>
                 <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    `${article.title} — ${currentUrl}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-neutral-200 rounded hover:border-[#0E2B48]"
+                >
+                  WhatsApp
+                </a>
+                <a
+                  href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+                    currentUrl
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-neutral-200 rounded hover:border-[#0E2B48]"
+                >
+                  Facebook
+                </a>
+                <a
                   href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(
                     article.title
                   )}&url=${encodeURIComponent(currentUrl)}`}
@@ -103,14 +157,14 @@ export const ArticleDetailPage: React.FC = () => {
                   X
                 </a>
                 <a
-                  href={`https://wa.me/?text=${encodeURIComponent(
-                    `${article.title} — ${currentUrl}`
+                  href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
+                    currentUrl
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-3 py-1.5 text-xs font-semibold bg-[#F5F7FA] border border-neutral-200 rounded hover:border-[#0E2B48]"
                 >
-                  WhatsApp
+                  LinkedIn
                 </a>
                 <button
                   type="button"
