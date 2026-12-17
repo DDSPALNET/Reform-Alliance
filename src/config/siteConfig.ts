@@ -16,7 +16,7 @@ export const SITE_CONFIG = {
   organisationName: 'The Reform Alliance',
   slogan: 'Together, we reform. Together, we rise.',
   mainHeadline: 'Reform Begins With Us.',
-  domain: 'https://thereformalliance.org',
+  domain: 'https://reformalliance.ng',
 
   emails: {
     general: 'info@thereformalliance.org',

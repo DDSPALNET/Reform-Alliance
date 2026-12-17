@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const CANONICAL_ORIGIN = 'https://reformalliance.ng';
 const DEFAULT_TITLE = 'The Reform Alliance — Reform Begins With Us';
 const DEFAULT_DESCRIPTION =
   'The Reform Alliance is a Nigerian civic and leadership movement dedicated to empowering communities, promoting accountability, and inspiring positive change.';
@@ -8,6 +9,7 @@ const DEFAULT_FLYER = '/assets/aistudio/1796760639046_61dbdee1.jpg';
 
 const BLOG_CATALOG = {
   'why-civic-discipline-must-precede-national-renewal': {
+    slug: 'why-civic-discipline-must-precede-national-renewal',
     title: 'Why Civic Discipline Must Precede National Renewal — The Reform Alliance Blog',
     description:
       'Lasting national development does not start inside distant chambers; it begins with how ordinary citizens uphold standards in their neighbourhoods, schools, and local institutions.',
@@ -17,6 +19,7 @@ const BLOG_CATALOG = {
     category: 'Civic Leadership',
   },
   'field-notes-kwara-goldmines-and-inclusive-local-growth': {
+    slug: 'field-notes-kwara-goldmines-and-inclusive-local-growth',
     title: 'Field Notes: Kwara Goldmines & Inclusive Local Growth — The Reform Alliance Blog',
     description:
       'State-level wealth creation requires looking closely at under-mapped economic assets, artisan livelihoods, and transparent environmental stewardship.',
@@ -26,6 +29,7 @@ const BLOG_CATALOG = {
     category: 'Governance & Policy',
   },
   'building-clean-and-safe-wards-through-citizen-service': {
+    slug: 'building-clean-and-safe-wards-through-citizen-service',
     title: 'Building Clean and Safe Wards Through Citizen Service — The Reform Alliance Blog',
     description:
       'Every monthly Community Service Day reminds us that citizenship carries active responsibility across wards and local communities.',
@@ -38,6 +42,7 @@ const BLOG_CATALOG = {
 
 const NEWS_CATALOG = {
   'reform-begins-with-us-national-civic-charter': {
+    slug: 'reform-begins-with-us-national-civic-charter',
     title: 'Reform Begins With Us: Advancing Disciplined Citizenship Across Nigeria — The Reform Alliance',
     description:
       'The Reform Alliance outlines its non-partisan framework for civic education, ethical leadership formation, and grassroots community service across Nigeria.',
@@ -47,6 +52,7 @@ const NEWS_CATALOG = {
     category: 'Press Releases',
   },
   'kwara-goldmines-thesis-unlocking-accountable-local-wealth': {
+    slug: 'kwara-goldmines-thesis-unlocking-accountable-local-wealth',
     title: 'The Kwara Goldmines Thesis: Unlocking Accountable Local Wealth — The Reform Alliance',
     description:
       'An introduction to our flagship sub-national research initiative examining mineral governance, agricultural corridors, and transparent local development.',
@@ -56,6 +62,7 @@ const NEWS_CATALOG = {
     category: 'Policy Insights',
   },
   'women-and-youth-at-the-centre-of-community-renewal': {
+    slug: 'women-and-youth-at-the-centre-of-community-renewal',
     title: 'Women and Youth at the Centre of Community Renewal — The Reform Alliance',
     description:
       'Highlights from our regional empowerment workshops equipping emerging leaders with practical civic, project, and enterprise skills.',
@@ -65,6 +72,7 @@ const NEWS_CATALOG = {
     category: 'Event Reports',
   },
   'why-fact-verification-is-a-patriotic-duty': {
+    slug: 'why-fact-verification-is-a-patriotic-duty',
     title: 'Why Fact Verification Is a Patriotic Civic Duty — The Reform Alliance',
     description:
       'In an era of rapid rumour and polarisation, disciplined citizens strengthen national unity by refusing to amplify unverified claims.',
@@ -75,6 +83,86 @@ const NEWS_CATALOG = {
   },
 };
 
+function stripImageExtension(value) {
+  return String(value).replace(/\.(jpe?g|png|webp|gif|avif|svg)$/i, '');
+}
+
+function stripAssetTimestamp(value) {
+  return String(value).replace(/[_-]\d{10,}$/, '');
+}
+
+function extractImageStems(imageUrl) {
+  const clean = String(imageUrl || '').trim().split('?')[0].split('#')[0];
+  const file = clean.split('/').pop() || '';
+  if (!file || file.startsWith('data:')) return [];
+  const lower = file.toLowerCase();
+  const noExt = stripImageExtension(lower);
+  const noTs = stripAssetTimestamp(noExt);
+  return [lower, noExt, noTs].filter(Boolean);
+}
+
+function slugifyText(value) {
+  return stripImageExtension(String(value).trim())
+    .toLowerCase()
+    .replace(/[_]+/g, '-')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function normalizeSlugInput(rawSlug) {
+  let decoded = rawSlug;
+  try {
+    decoded = decodeURIComponent(rawSlug);
+  } catch {
+    decoded = rawSlug;
+  }
+  return decoded.trim().replace(/^\/+|\/+$/g, '').toLowerCase();
+}
+
+function findCatalogEntry(catalog, rawSlug) {
+  const cleaned = normalizeSlugInput(rawSlug);
+  if (!cleaned) return null;
+  const withoutExt = stripImageExtension(cleaned);
+  const withoutTs = stripAssetTimestamp(withoutExt);
+
+  if (Object.prototype.hasOwnProperty.call(catalog, cleaned)) {
+    return catalog[cleaned];
+  }
+  if (Object.prototype.hasOwnProperty.call(catalog, withoutExt)) {
+    return catalog[withoutExt];
+  }
+  if (Object.prototype.hasOwnProperty.call(catalog, withoutTs)) {
+    return catalog[withoutTs];
+  }
+
+  const normalized = slugifyText(withoutExt);
+  const normalizedNoTs = slugifyText(withoutTs);
+
+  for (const key of Object.keys(catalog)) {
+    const entry = catalog[key];
+    const stems = extractImageStems(entry.image);
+    if (
+      slugifyText(key) === normalized ||
+      slugifyText(key) === normalizedNoTs ||
+      slugifyText(entry.title) === normalized ||
+      slugifyText(entry.title) === normalizedNoTs ||
+      stems.some(
+        (s) =>
+          s === cleaned ||
+          s === withoutExt ||
+          s === withoutTs ||
+          slugifyText(s) === normalized ||
+          slugifyText(s) === normalizedNoTs
+      )
+    ) {
+      return entry;
+    }
+  }
+  return null;
+}
+
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -84,32 +172,13 @@ function escapeHtml(value) {
     .replace(/>/g, '&gt;');
 }
 
-function getSafeOrigin(req) {
-  const rawHostHeader =
-    req.headers['x-forwarded-host'] || req.headers.host || 'thereformalliance.org';
-  const rawHost = Array.isArray(rawHostHeader)
-    ? rawHostHeader[0]
-    : String(rawHostHeader).split(',')[0].trim();
-  const safeHost = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost)
-    ? rawHost
-    : 'thereformalliance.org';
-
-  const rawProtoHeader = req.headers['x-forwarded-proto'];
-  const rawProto = Array.isArray(rawProtoHeader)
-    ? rawProtoHeader[0]
-    : String(rawProtoHeader || '').split(',')[0].trim();
-  const proto =
-    rawProto === 'http' && safeHost.startsWith('localhost') ? 'http' : 'https';
-  return `${proto}://${safeHost}`;
-}
-
-function resolveSafeImageUrl(rawImg, origin) {
-  const fallback = `${origin}${DEFAULT_FLYER}`;
+function resolveSafeImageUrl(rawImg) {
+  const fallback = `${CANONICAL_ORIGIN}${DEFAULT_FLYER}`;
   if (!rawImg || typeof rawImg !== 'string') return fallback;
   const trimmed = rawImg.trim();
   if (!trimmed || trimmed.startsWith('data:')) return fallback;
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return `${origin}${trimmed}`;
+    return `${CANONICAL_ORIGIN}${trimmed}`;
   }
   try {
     const parsed = new URL(trimmed);
@@ -159,20 +228,20 @@ function stripExistingSocialTags(html) {
  * @param {import('node:http').ServerResponse} res
  */
 export default function handler(req, res) {
-  const origin = getSafeOrigin(req);
-  const parsedUrl = new URL(req.url || '/', origin);
+  const parsedUrl = new URL(req.url || '/', CANONICAL_ORIGIN);
   const type = parsedUrl.searchParams.get('type') === 'news' ? 'news' : 'blog';
   const rawSlug = parsedUrl.searchParams.get('slug') || '';
-  const slug = rawSlug.replace(/[^a-zA-Z0-9_-]/g, '');
 
   const catalog = type === 'news' ? NEWS_CATALOG : BLOG_CATALOG;
-  const matched = slug && Object.prototype.hasOwnProperty.call(catalog, slug)
-    ? catalog[slug]
-    : null;
+  const matched = rawSlug ? findCatalogEntry(catalog, rawSlug) : null;
 
   const queryTitle = (parsedUrl.searchParams.get('t') || '').trim().slice(0, 140);
   const queryDesc = (parsedUrl.searchParams.get('d') || '').trim().slice(0, 220);
   const queryImg = (parsedUrl.searchParams.get('img') || '').trim();
+
+  const resolvedSlug = matched
+    ? matched.slug
+    : slugifyText(normalizeSlugInput(rawSlug));
 
   const title = matched
     ? matched.title
@@ -182,14 +251,11 @@ export default function handler(req, res) {
   const description = matched
     ? matched.description
     : queryDesc || DEFAULT_DESCRIPTION;
-  const imageUrl = resolveSafeImageUrl(
-    matched ? matched.image : queryImg,
-    origin
-  );
-  const canonicalPath = slug
-    ? `/${type === 'news' ? 'news' : 'blog'}/${slug}`
+  const imageUrl = resolveSafeImageUrl(matched ? matched.image : queryImg);
+  const canonicalPath = resolvedSlug
+    ? `/${type === 'news' ? 'news' : 'blog'}/${resolvedSlug}`
     : '/';
-  const canonicalUrl = `${origin}${canonicalPath}`;
+  const canonicalUrl = `${CANONICAL_ORIGIN}${canonicalPath}`;
 
   const headTags = [
     `<title>${escapeHtml(title)}</title>`,

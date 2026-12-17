@@ -9,15 +9,23 @@
   },
   "rewrites": [
     {
+      "source": "/blog/:slug/",
+      "destination": "/api/og?type=blog&slug=:slug"
+    },
+    {
       "source": "/blog/:slug",
       "destination": "/api/og?type=blog&slug=:slug"
+    },
+    {
+      "source": "/news/:slug/",
+      "destination": "/api/og?type=news&slug=:slug"
     },
     {
       "source": "/news/:slug",
       "destination": "/api/og?type=news&slug=:slug"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|src/assets/|api/).*)",
       "destination": "/index.html"
     }
   ]

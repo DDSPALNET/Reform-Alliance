@@ -7,15 +7,101 @@ export { DEFAULT_BLOG_CATEGORIES };
 const BLOG_STORAGE_KEY = 'tra_blog_posts_v1';
 const BLOG_CHANGE_EVENT = 'tra-blog-posts-changed';
 
-function slugifyTitle(title: string): string {
-  const base = title
+function stripImageExtension(value: string): string {
+  return value.replace(/\.(jpe?g|png|webp|gif|avif|svg)$/i, '');
+}
+
+function stripAssetTimestamp(value: string): string {
+  return value.replace(/[_-]\d{10,}$/, '');
+}
+
+function extractImageFilenameStems(imageUrl: string): string[] {
+  const clean = imageUrl.trim().split('?')[0].split('#')[0];
+  const lastSegment = clean.split('/').pop() || '';
+  if (!lastSegment || lastSegment.startsWith('data:')) return [];
+  const lower = lastSegment.toLowerCase();
+  const withoutExt = stripImageExtension(lower);
+  const withoutTs = stripAssetTimestamp(withoutExt);
+  return Array.from(new Set([lower, withoutExt, withoutTs].filter(Boolean)));
+}
+
+export function slugifyTitle(title: string): string {
+  const cleaned = stripImageExtension(title.trim());
+  const base = cleaned
     .toLowerCase()
-    .trim()
+    .replace(/[_]+/g, '-')
     .replace(/[^a-z0-9\s-]/g, '')
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
   return base || `post-${Date.now()}`;
+}
+
+export function normalizeBlogSlug(rawSlug: string): string {
+  let decoded = rawSlug;
+  try {
+    decoded = decodeURIComponent(rawSlug);
+  } catch {
+    decoded = rawSlug;
+  }
+  return decoded
+    .trim()
+    .replace(/^\/+|\/+$/g, '')
+    .toLowerCase();
+}
+
+export function findBlogPostBySlug(
+  posts: BlogPost[],
+  rawSlug?: string
+): BlogPost | undefined {
+  if (!rawSlug) return undefined;
+  const cleaned = normalizeBlogSlug(rawSlug);
+  if (!cleaned) return undefined;
+
+  const withoutExt = stripImageExtension(cleaned);
+  const withoutTs = stripAssetTimestamp(withoutExt);
+  const normalizedSlug = slugifyTitle(withoutExt);
+  const normalizedNoTs = slugifyTitle(withoutTs);
+
+  return (
+    posts.find((p) => p.slug.trim().toLowerCase() === cleaned) ||
+    posts.find((p) => p.slug.trim().toLowerCase() === withoutExt) ||
+    posts.find((p) => p.slug.trim().toLowerCase() === withoutTs) ||
+    posts.find((p) => p.id.trim().toLowerCase() === cleaned) ||
+    posts.find((p) => slugifyTitle(p.slug) === normalizedSlug) ||
+    posts.find((p) => slugifyTitle(p.slug) === normalizedNoTs) ||
+    posts.find((p) => slugifyTitle(p.title) === normalizedSlug) ||
+    posts.find((p) => slugifyTitle(p.title) === normalizedNoTs) ||
+    posts.find((p) => {
+      const stems = extractImageFilenameStems(p.featuredImageUrl);
+      return stems.some(
+        (stem) =>
+          stem === cleaned ||
+          stem === withoutExt ||
+          stem === withoutTs ||
+          slugifyTitle(stem) === normalizedSlug ||
+          slugifyTitle(stem) === normalizedNoTs
+      );
+    })
+  );
+}
+
+function ensureUniqueSlugs(posts: BlogPost[]): BlogPost[] {
+  const used = new Set<string>();
+  return posts.map((post) => {
+    const rawCandidate = post.slug && !/\.(jpe?g|png|webp|gif|avif|svg)$/i.test(post.slug)
+      ? post.slug
+      : post.title || post.id;
+    const base = slugifyTitle(rawCandidate);
+    let candidate = base;
+    let counter = 2;
+    while (used.has(candidate)) {
+      candidate = `${base}-${counter}`;
+      counter += 1;
+    }
+    used.add(candidate);
+    return candidate === post.slug ? post : { ...post, slug: candidate };
+  });
 }
 
 function sortPosts(posts: BlogPost[]): BlogPost[] {
@@ -28,27 +114,27 @@ function sortPosts(posts: BlogPost[]): BlogPost[] {
 
 function readStoredPosts(): BlogPost[] {
   if (typeof window === 'undefined') {
-    return sortPosts(SEED_BLOG_POSTS);
+    return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
   }
   try {
     const raw = window.localStorage.getItem(BLOG_STORAGE_KEY);
     if (!raw) {
-      const seeded = sortPosts(SEED_BLOG_POSTS);
+      const seeded = sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
       window.localStorage.setItem(BLOG_STORAGE_KEY, JSON.stringify(seeded));
       return seeded;
     }
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
-      return sortPosts(SEED_BLOG_POSTS);
+      return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
     }
-    return sortPosts(parsed as BlogPost[]);
+    return sortPosts(ensureUniqueSlugs(parsed as BlogPost[]));
   } catch {
-    return sortPosts(SEED_BLOG_POSTS);
+    return sortPosts(ensureUniqueSlugs(SEED_BLOG_POSTS));
   }
 }
 
 function writeStoredPosts(posts: BlogPost[]): BlogPost[] {
-  const sorted = sortPosts(posts);
+  const sorted = sortPosts(ensureUniqueSlugs(posts));
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(BLOG_STORAGE_KEY, JSON.stringify(sorted));

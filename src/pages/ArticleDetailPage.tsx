@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Share2, Check, Info } from 'lucide-react';
 import { SEOHead, MediaImage } from '../components/BrandMark';
+import { SITE_CONFIG } from '../config/siteConfig';
 import { NEWS_ARTICLES } from '../data/content';
 import { NewsCards } from '../components/NewsCards';
 
@@ -9,7 +10,12 @@ export const ArticleDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const article = NEWS_ARTICLES.find((a) => a.slug === slug);
+  const normalizedSlug = slug
+    ? decodeURIComponent(slug).trim().replace(/^\/+|\/+$/g, '').toLowerCase()
+    : '';
+  const article = NEWS_ARTICLES.find(
+    (a) => a.slug.toLowerCase() === normalizedSlug
+  );
 
   if (!article) {
     return (
@@ -36,16 +42,10 @@ export const ArticleDetailPage: React.FC = () => {
   }
 
   const relatedArticles = NEWS_ARTICLES.filter((a) => a.slug !== article.slug);
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://thereformalliance.org';
-  const currentUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}`
-      : `https://thereformalliance.org/news/${article.slug}`;
+  const canonicalOrigin = SITE_CONFIG.domain;
+  const currentUrl = `${canonicalOrigin}/news/${article.slug}`;
   const absoluteFlyerUrl = article.image.startsWith('/')
-    ? `${origin}${article.image}`
+    ? `${canonicalOrigin}${article.image}`
     : article.image;
 
   const handleCopyUrl = async () => {

@@ -75,14 +75,11 @@ export const MediaImage: React.FC<MediaImageProps> = ({
   );
 };
 
+const CANONICAL_SITE_ORIGIN = 'https://reformalliance.ng';
 const DEFAULT_SOCIAL_FLYER = '/assets/aistudio/1796760639046_61dbdee1.jpg';
 
 function resolveAbsoluteShareImageUrl(rawSrc?: string): string {
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://thereformalliance.org';
-  const fallback = `${origin}${DEFAULT_SOCIAL_FLYER}`;
+  const fallback = `${CANONICAL_SITE_ORIGIN}${DEFAULT_SOCIAL_FLYER}`;
 
   if (!rawSrc) return fallback;
   const trimmed = rawSrc.trim();
@@ -90,7 +87,7 @@ function resolveAbsoluteShareImageUrl(rawSrc?: string): string {
     return fallback;
   }
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
-    return `${origin}${trimmed}`;
+    return `${CANONICAL_SITE_ORIGIN}${trimmed}`;
   }
   try {
     const parsed = new URL(trimmed);
@@ -153,11 +150,11 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
   useEffect(() => {
     document.title = title;
 
-    const canonicalUrl =
-      url ||
-      (typeof window !== 'undefined'
-        ? `${window.location.origin}${window.location.pathname}`
-        : 'https://thereformalliance.org');
+    const pathname =
+      typeof window !== 'undefined' && window.location?.pathname
+        ? window.location.pathname.replace(/\/+$/, '') || '/'
+        : '/';
+    const canonicalUrl = url || `${CANONICAL_SITE_ORIGIN}${pathname}`;
     const resolvedImage = resolveAbsoluteShareImageUrl(image);
     const resolvedAlt = imageAlt || title;
 

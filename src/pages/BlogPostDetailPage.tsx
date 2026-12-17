@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Share2, Check } from 'lucide-react';
 import { SEOHead, MediaImage } from '../components/BrandMark';
 import { BlogCard } from '../components/BlogCard';
+import { SITE_CONFIG } from '../config/siteConfig';
 import {
   estimateReadTime,
+  findBlogPostBySlug,
   formatPublishDate,
   getBlogExcerpt,
   useBlogPosts,
 } from '../services/blogStore';
-import { SEED_BLOG_POSTS } from '../data/blogData';
 
 function isShareableFlyerUrl(value: string): boolean {
   const trimmed = value.trim();
@@ -25,10 +26,23 @@ function isShareableFlyerUrl(value: string): boolean {
 
 export const BlogPostDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const { posts, loading } = useBlogPosts();
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const post = posts.find((p) => p.slug === slug);
+  const post = findBlogPostBySlug(posts, slug);
+
+  useEffect(() => {
+    if (post && slug && slug !== post.slug) {
+      navigate(`/blog/${post.slug}`, { replace: true });
+    }
+  }, [post, slug, navigate]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    }
+  }, [slug, post?.id]);
 
   if (loading && !post) {
     return (
@@ -71,32 +85,15 @@ export const BlogPostDetailPage: React.FC = () => {
     .filter(Boolean);
 
   const excerpt = getBlogExcerpt(post.contentBody, 155);
-  const origin =
-    typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://thereformalliance.org';
-  const basePostUrl =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}${window.location.pathname}`
-      : `https://thereformalliance.org/blog/${post.slug}`;
-
-  const isSeededPost = SEED_BLOG_POSTS.some((s) => s.slug === post.slug);
-  let shareUrl = basePostUrl;
-  if (!isSeededPost) {
-    const shareParams = new URLSearchParams();
-    shareParams.set('t', post.title.slice(0, 120));
-    shareParams.set('d', excerpt.slice(0, 160));
-    if (isShareableFlyerUrl(post.featuredImageUrl)) {
-      shareParams.set('img', post.featuredImageUrl.trim());
-    }
-    shareUrl = `${basePostUrl}?${shareParams.toString()}`;
-  }
+  const canonicalOrigin = SITE_CONFIG.domain;
+  const basePostUrl = `${canonicalOrigin}/blog/${post.slug}`;
+  const shareUrl = basePostUrl;
 
   const absoluteFlyerUrl = isShareableFlyerUrl(post.featuredImageUrl)
     ? post.featuredImageUrl.trim().startsWith('/')
-      ? `${origin}${post.featuredImageUrl.trim()}`
+      ? `${canonicalOrigin}${post.featuredImageUrl.trim()}`
       : post.featuredImageUrl.trim()
-    : `${origin}/assets/aistudio/1796760639046_61dbdee1.jpg`;
+    : `${canonicalOrigin}/assets/aistudio/1796760639046_61dbdee1.jpg`;
 
   const handleCopyUrl = async () => {
     try {
